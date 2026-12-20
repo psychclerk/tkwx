@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tkwx"
+version = "0.1.0"
+description = "A Tkinter-compatible GUI framework implemented on wxPython"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "psychclerk" }]
+keywords = ["tkinter", "wxpython", "gui", "compatibility", "dpi"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: Microsoft :: Windows :: Windows 10",
+    "Operating System :: Microsoft :: Windows :: Windows 11",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: User Interfaces",
+]
+dependencies = [
+    "wxPython>=4.2",
+]
+
+[project.optional-dependencies]
+markdown = ["markdown>=3.4"]
+excel = ["openpyxl>=3.0"]
+all = ["markdown>=3.4", "openpyxl>=3.0"]
+test = ["pytest>=7"]
+
+[tool.setuptools.packages.find]
+include = ["framework*"]
+
+[tool.pytest.ini_options]
+testpaths = ["framework/tests"]
+markers = [
+    "gui: tests that create windows and require a display (deselect with '-m \"not gui\"')",
+    "interactive: tests that open dialogs and need manual interaction (skipped by default)",
+]
