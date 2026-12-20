@@ -244,3 +244,13 @@ class TestSheetModel:
         model.set_cell(0, 0, "a,b")
         rows = model.to_csv_rows()
         assert rows[0] == ["a,b", ""]
+
+
+class TestDialogFlagHelpers:
+    def test_button_and_icon_flags_exist_on_any_build(self):
+        from framework.tkinter.dialogs import _buttons_for, _icon_for
+        for kind in ("ok", "okcancel", "yesno", "yesnocancel", "retrycancel"):
+            value = _buttons_for(kind)
+            assert isinstance(value, int) and value
+        for kind in ("info", "warning", "error", "question"):
+            assert isinstance(_icon_for(kind), int)

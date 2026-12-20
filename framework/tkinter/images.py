@@ -88,8 +88,12 @@ class PhotoImage:
         y = y or x
         new = self.copy()
         new._image = self._image.Copy()
-        new._image.ResampleNearest(max(1, self._image.GetWidth() // max(1, x)),
-                                   max(1, self._image.GetHeight() // max(1, y)))
+        target_w = max(1, self._image.GetWidth() // max(1, x))
+        target_h = max(1, self._image.GetHeight() // max(1, y))
+        if hasattr(new._image, "ResampleNearest"):
+            new._image.ResampleNearest(target_w, target_h)
+        else:
+            new._image.Rescale(target_w, target_h, wx.IMAGE_QUALITY_NEAREST)
         return new
 
     def zoom(self, x: int, y: int = 0) -> "PhotoImage":

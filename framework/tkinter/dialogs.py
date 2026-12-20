@@ -6,6 +6,14 @@ from typing import Optional, Tuple
 
 import wx
 
+from framework.common import CompatibilityWarning
+
+import warnings
+
+
+def _warn(message: str) -> None:
+    warnings.warn(message, CompatibilityWarning, stacklevel=3)
+
 
 def _parent_window(parent):
     if parent is not None:
@@ -29,11 +37,11 @@ def _icon_for(kind: str) -> int:
 
 def _buttons_for(kind: str) -> int:
     return {
-        "ok": wx.OK,
-        "okcancel": wx.OK | wx.CANCEL,
-        "yesno": wx.YES_NO,
-        "yesnocancel": wx.YES_NO | wx.CANCEL,
-        "retrycancel": wx.RETRY | wx.CANCEL,
+        "ok": wx.ID_OK,
+        "okcancel": wx.ID_OK | wx.ID_CANCEL,
+        "yesno": wx.ID_YES | wx.ID_NO,
+        "yesnocancel": wx.ID_YES | wx.ID_NO | wx.ID_CANCEL,
+        "retrycancel": wx.ID_RETRY | wx.ID_CANCEL,
     }[kind]
 
 
