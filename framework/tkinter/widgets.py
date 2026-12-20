@@ -30,16 +30,106 @@ def _dip(window, value: int) -> int:
         return int(value)
 
 
-class Frame(BaseWidget):
+def _warn(message: str) -> None:
+    from framework.tkinter.core import _warn as core_warn
+    core_warn(message)
+
+
+def _border_warn(widget, subject: str) -> None:
+    if not getattr(widget, "_border_notice_shown", False):
+        widget._border_notice_shown = True
+        _warn(f"{subject} on {type(widget).__name__} is approximated by native wx borders")
+
+
+_BORDER_STYLE_FLAGS = {
+    "flat": wx.BORDER_NONE,
+    "solid": wx.BORDER_SIMPLE,
+    "raised": wx.BORDER_RAISED,
+    "sunken": wx.BORDER_SUNKEN,
+    "groove": wx.BORDER_SUNKEN,
+    "ridge": wx.BORDER_RAISED,
+}
+
+
+class _PanelBorderMixin:
+    """Tk bd/borderwidth/relief support for wx.Panel-based widgets.
+
+    wx border styles are fixed at creation, so the options are captured from
+    the constructor; later changes warn (once) instead of silently doing
+    nothing or crashing.
+    """
+
+    _border_warned = False
+
+    def _capture_border_options(self, cnf, kw) -> None:
+        merged = dict(cnf or {})
+        merged.update(kw)
+        self._border_options = {
+            key: merged[key] for key in ("bd", "borderwidth", "relief")
+            if key in merged
+        }
+
+    def _border_style_flags(self) -> int:
+        options = getattr(self, "_border_options", {})
+        bd = options.get("bd", options.get("borderwidth", 0))
+        relief = options.get("relief", "flat")
+        try:
+            relief = str(relief).lower()
+            if relief not in _BORDER_STYLE_FLAGS:
+                raise TclError(f"bad relief {relief!r}")
+            bd = int(bd or 0)
+        except (TypeError, ValueError):
+            raise TclError(f"bad borderwidth {options.get('bd')!r}") from None
+        if relief in ("groove", "ridge"):
+            _border_warn(self, relief)
+        if relief == "flat" or bd == 0:
+            return 0
+        return _BORDER_STYLE_FLAGS[relief]
+
+    def _set_bd(self, value) -> None:
+        options = getattr(self, "_border_options", {})
+        try:
+            value = int(value or 0)
+        except (TypeError, ValueError):
+            raise TclError(f"bad borderwidth {value!r}") from None
+        current = options.get("bd", options.get("borderwidth", 0))
+        options["bd"] = value
+        if getattr(self, "_wx", None) is not None and current != value:
+            self._warn_if_border_change()
+
+    _set_borderwidth = _set_bd
+
+    def _warn_if_border_change(self) -> None:
+        if getattr(self, "_wx", None) is not None and not type(self)._border_warned:
+            type(self)._border_warned = True
+            _warn(
+                "bd/borderwidth/relief are applied only at widget creation "
+                "(wx border styles are fixed); recreate the widget to change them"
+            )
+
+    def _set_relief(self, value) -> None:
+        validate_relief(value)
+        self._border_options = getattr(self, "_border_options", {})
+        if "relief" in self._border_options and self._border_options["relief"] == value:
+            self._options["relief"] = value
+            return
+        self._border_options["relief"] = value
+        self._options["relief"] = value
+        if getattr(self, "_wx", None) is not None:
+            self._warn_if_border_change()
+
+
+class Frame(_PanelBorderMixin, BaseWidget):
     """A container panel: ``wx.Panel`` underneath."""
 
     def __init__(self, master=None, cnf: Optional[dict] = None, **kw):
+        self._capture_border_options(cnf, kw)
         BaseWidget.__init__(self, master)
         self.configure(cnf, **kw)
 
     def _create_wx(self) -> None:
         parent = self._parent_content_window()
-        self._wx = wx.Panel(parent)
+        self._wx = wx.Panel(parent, style=self._border_style_flags())
         self._wx.SetBackgroundColour(parent.GetBackgroundColour())
 
     @property
@@ -53,14 +143,6 @@ class Frame(BaseWidget):
     def _set_height(self, value) -> None:
         self._options["height"] = int(value)
         self._apply_min_size()
-
-    def _set_relief(self, value) -> None:
-        validate_relief(value)
-        self._options["relief"] = value
-        if value == "flat":
-            self._wx.SetWindowStyle(self._wx.GetWindowStyle() & ~wx.BORDER_RAISED)
-        else:
-            self._wx.SetWindowStyle(self._wx.GetWindowStyle() | wx.BORDER_RAISED)
 
     def _set_padding(self, value) -> None:
         from framework.backend.controls import from_dip
@@ -1584,10 +1666,11 @@ class PanedWindow(BaseWidget):
         self._wx.SetSashSize(_dip(self._wx, int(value)))
 
 
-class Canvas(BaseWidget):
+class Canvas(_PanelBorderMixin, BaseWidget):
     """Custom-drawing surface on ``wx.Panel`` using wx.GraphicsContext."""
 
     def __init__(self, master=None, cnf: Optional[dict] = None, **kw):
+        self._capture_border_options(cnf, kw)
         BaseWidget.__init__(self, master)
         self._items: List[Dict[str, Any]] = []
         self._item_tags: Dict[int, List[str]] = {}
@@ -1597,7 +1680,7 @@ class Canvas(BaseWidget):
 
     def _create_wx(self) -> None:
         parent = self._parent_content_window()
-        self._wx = wx.Panel(parent)
+        self._wx = wx.Panel(parent, style=self._border_style_flags())
         self._wx.Bind(wx.EVT_PAINT, self._on_paint)
         self._wx.Bind(wx.EVT_SIZE, lambda event: (self._wx.Refresh(), event.Skip())[1])
 

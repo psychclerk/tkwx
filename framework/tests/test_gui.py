@@ -368,6 +368,36 @@ class TestWidgetCreation:
         with pytest.raises(Exception):
             label.configure(fg="notacolor")
 
+    def test_frame_bd_relief(self, root):
+        import wx
+        from framework.tkinter.widgets import Frame
+        panel = Frame(root, bd=1, relief="solid")
+        panel.pack(fill="both", expand=True)
+        root.update()
+        assert panel.wx_window.GetWindowStyleFlag() & wx.BORDER_SIMPLE
+        panel2 = Frame(root, relief="sunken", borderwidth=1)
+        panel2.pack(fill="both", expand=True)
+        root.update()
+        assert panel2.wx_window.GetWindowStyleFlag() & wx.BORDER_SUNKEN
+
+    def test_frame_bd_post_creation_warns(self, root):
+        import warnings as _warnings
+        from framework.tkinter.widgets import Frame
+        panel = Frame(root)
+        panel.pack()
+        with _warnings.catch_warnings(record=True) as caught:
+            _warnings.simplefilter("always")
+            panel.configure(bd=1, relief="raised")
+        assert any("creation" in str(w.message) for w in caught)
+
+    def test_canvas_bd_relief(self, root):
+        import wx
+        from framework.tkinter.widgets import Canvas
+        canvas = Canvas(root, bd=2, relief="ridge")
+        canvas.pack(fill="both", expand=True)
+        root.update()
+        assert canvas.wx_window.GetWindowStyleFlag() & wx.BORDER_RAISED
+
     def test_unknown_option_raises(self, root):
         from framework.tkinter.widgets import Label
         label = Label(root, text="x")
