@@ -540,6 +540,8 @@ class Toplevel(Misc):
         options = dict(cnf or {})
         options.update(kw)
         self._apply_toplevel_options(options)
+        if self._options.get("state") != "withdrawn":
+            self._root_frame.Show()
 
     @property
     def wx_window(self) -> wx.Window:
@@ -562,6 +564,11 @@ class Toplevel(Misc):
     def _set_title(self, value) -> None:
         self._options["title"] = str(value)
         self._root_frame.SetTitle(str(value))
+
+    def _set_state(self, value) -> None:
+        value = str(value).lower()
+        self._options["state"] = value
+        self.state(value)
 
     def _set_menu(self, menu) -> None:
         from framework.tkinter.widgets import Menu
@@ -776,6 +783,8 @@ class Tk(Toplevel):
         options = dict(cnf or {})
         options.update(kw)
         self._apply_toplevel_options(options)
+        if self._options.get("state") != "withdrawn":
+            self._root_frame.Show()
 
     def mainloop(self, n: int = 0) -> None:
         get_application().run_mainloop(n)

@@ -61,6 +61,29 @@ class TestRootWindow:
         child.destroy()
         root.update()
 
+    def test_window_shown_on_creation(self, root):
+        root.update()
+        assert root.wx_window.IsShown()
+        assert root.state() == "normal"
+
+    def test_toplevel_shown_on_creation(self, root):
+        from framework.tkinter.core import Toplevel
+        child = Toplevel(root)
+        root.update()
+        assert child.wx_window.IsShown()
+        child.destroy()
+        root.update()
+
+    def test_withdrawn_constructor_state(self):
+        from framework.tkinter.core import Tk
+        window = Tk(state="withdrawn")
+        try:
+            window.update()
+            assert not window.wx_window.IsShown()
+            assert window.state() == "withdrawn"
+        finally:
+            window.destroy()
+
     def test_protocol_registration(self, root):
         calls = []
         root.protocol("WM_DELETE_WINDOW", lambda: calls.append(1))
