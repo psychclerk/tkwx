@@ -34,11 +34,10 @@ def pack_item_flags(side: str, fill: str, expand, anchor: str,
         flags = wx.EXPAND
     else:
         flags = anchor_flags(anchor)
-
-    if ipadx:
-        flags |= wx.LEFT | wx.RIGHT | wx.ALIGN_CENTER_VERTICAL
-    if ipady:
-        flags |= wx.TOP | wx.BOTTOM | wx.ALIGN_CENTER_HORIZONTAL
+        if ipadx:
+            flags |= wx.ALIGN_CENTER_HORIZONTAL
+        if ipady:
+            flags |= wx.ALIGN_CENTER_VERTICAL
     return flags, proportion
 
 

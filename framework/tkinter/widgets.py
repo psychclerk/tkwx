@@ -14,6 +14,7 @@ import wx
 from framework.backend.application import get_application
 from framework.backend.layout import pad_border_flags, pad_total
 from framework.backend.timers import after as _after
+from framework.backend.timers import after_cancel as _after_cancel
 from framework.common import TclError, validate_relief
 from framework.tkinter.constants import (
     BOTH, BOTTOM, DISABLED, HORIZONTAL, LEFT, NORMAL, RIGHT, TOP, VERTICAL,
@@ -100,8 +101,8 @@ class _PanelBorderMixin:
     _set_borderwidth = _set_bd
 
     def _warn_if_border_change(self) -> None:
-        if getattr(self, "_wx", None) is not None and not type(self)._border_warned:
-            type(self)._border_warned = True
+        if getattr(self, "_wx", None) is not None and not getattr(self, "_border_warned", False):
+            self._border_warned = True
             _warn(
                 "bd/borderwidth/relief are applied only at widget creation "
                 "(wx border styles are fixed); recreate the widget to change them"
@@ -932,7 +933,12 @@ class Listbox(BaseWidget):
     def delete(self, first, last=None) -> None:
         count = self._wx.GetCount()
         first = int(first) if first != "end" else count - 1
-        last = count - 1 if last in (None, "end") else int(last)
+        if last is None:
+            last = first
+        elif last == "end":
+            last = count - 1
+        else:
+            last = int(last)
         for _ in range(last, first - 1, -1):
             if 0 <= _ < self._wx.GetCount():
                 self._wx.Delete(_)
@@ -1179,6 +1185,10 @@ class Spinbox(BaseWidget):
             self._wx.SetValue(int(value))
         except (TypeError, ValueError):
             raise TclError(f"bad spinbox value {value!r}") from None
+        self._push_to_variable()
+        command = self._options.get("command")
+        if command is not None:
+            command()
 
     def _set_from(self, value) -> None:
         self._options["from"] = int(value)
@@ -1254,6 +1264,12 @@ class Scale(BaseWidget):
 
     def set(self, value) -> None:
         self._wx.SetValue(int(value))
+        var = self._variable_bindings.get("value")
+        if var is not None and not getattr(self, "_syncing", False):
+            var.set(int(value))
+        command = self._options.get("command")
+        if command is not None:
+            command()
 
     def _set_from(self, value) -> None:
         self._options["from"] = int(value)
@@ -2009,6 +2025,8 @@ class Treeview(BaseWidget):
                 return self._headings[column][option.lstrip("-")]
             except KeyError:
                 raise TclError(f"unknown heading option {option!r}") from None
+        if not kw:
+            return dict(self._headings.get(column, {}))
         return None
 
     def column(self, column: str, option=None, **kw) -> Any:
@@ -2108,7 +2126,10 @@ class Treeview(BaseWidget):
         wx_item = self._iid_map.get(key)
         if "text" in kw:
             data["text"] = str(kw["text"])
-            self._wx.SetItemText(wx_item, 0, data["text"])
+            if self._mode == "columns":
+                self._wx.SetItemText(wx_item, 0, data["text"])
+            else:
+                self._wx.SetItemText(wx_item, data["text"])
         if "values" in kw:
             data["values"] = tuple(kw["values"])
             if self._mode == "columns":

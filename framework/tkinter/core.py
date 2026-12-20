@@ -213,8 +213,6 @@ class Misc:
             merged[key] = value
         if cnf is None and not kw:
             return self._config_description()
-        if cnf is not None and not kw:
-            return self._config_description()
         for name, value in merged.items():
             handler = self._option_handler(name)
             if handler is None:
