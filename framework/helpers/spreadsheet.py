@@ -157,8 +157,15 @@ class Spreadsheet(BaseWidget):
         self._wx = self._panel
 
     def _create_grid(self) -> None:
+        from framework.backend.controls import from_dip
         self._grid = wx.grid.Grid(self._panel)
         self._grid.CreateGrid(max(1, self._model.rows), max(1, self._model.cols))
+        self._default_col_width = from_dip(self._panel, 100)
+        self._default_row_height = from_dip(self._panel, 26)
+        self._grid.SetDefaultColSize(self._default_col_width)
+        self._grid.SetDefaultRowSize(self._default_row_height)
+        self._grid.SetRowLabelSize(from_dip(self._panel, 44))
+        self._grid.SetColLabelSize(from_dip(self._panel, 28))
         sizer = wx.BoxSizer(wx.VERTICAL)
         sizer.Add(self._grid, 1, wx.EXPAND)
         self._panel.SetSizer(sizer, True)
@@ -197,7 +204,9 @@ class Spreadsheet(BaseWidget):
         for row, label in enumerate(model.row_labels):
             if label is not None:
                 self._grid.SetRowLabelValue(row, str(label))
-        self._grid.AutoSizeColumns()
+        for col in range(model.cols):
+            if self._grid.GetColSize(col) < self._default_col_width:
+                self._grid.SetColSize(col, self._default_col_width)
 
     def _on_grid_change(self, event) -> None:
         event.Skip()
@@ -218,6 +227,7 @@ class Spreadsheet(BaseWidget):
     def set_data(self, data: Sequence[Sequence[Any]]) -> None:
         self._model.set_data(data)
         self._refresh_grid()
+        self.autosize_columns()
 
     def insert_row(self, index: Optional[int] = None) -> None:
         self._pull_edits()
@@ -294,8 +304,11 @@ class Spreadsheet(BaseWidget):
         self._grid.SetRowSize(int(row), int(height))
 
     def set_column_label(self, col: int, label: str) -> None:
-        self._model.col_labels[int(col)] = str(label)
         self._grid.SetColLabelValue(int(col), str(label))
+        self._model.col_labels[int(col)] = str(label)
+        self._grid.AutoSizeColumn(int(col))
+        if self._grid.GetColSize(int(col)) < self._default_col_width:
+            self._grid.SetColSize(int(col), self._default_col_width)
 
     def set_row_label(self, row: int, label: str) -> None:
         self._model.row_labels[int(row)] = str(label)
@@ -308,6 +321,13 @@ class Spreadsheet(BaseWidget):
         else:
             self._model.read_only.discard((row, col))
         self._grid.SetReadOnly(row, col, bool(readonly))
+
+    def autosize_columns(self) -> None:
+        """Size each column to its contents, never below the default width."""
+        for col in range(self._grid.GetNumberCols()):
+            self._grid.AutoSizeColumn(col)
+            if self._grid.GetColSize(col) < self._default_col_width:
+                self._grid.SetColSize(col, self._default_col_width)
 
     def sort_by_column(self, col: int, reverse: bool = False) -> None:
         self._pull_edits()

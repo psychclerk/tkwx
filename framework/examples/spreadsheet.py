@@ -34,6 +34,7 @@ def main():
     for row, record in enumerate(data, start=1):
         for col, value in enumerate(record):
             sheet.set_cell(row, col, value)
+    sheet.autosize_columns()
 
     toolbar = tk.Frame(root)
     toolbar.pack(fill="x", padx=8, pady=(0, 8))
