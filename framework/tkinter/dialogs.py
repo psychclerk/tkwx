@@ -36,12 +36,15 @@ def _icon_for(kind: str) -> int:
 
 
 def _buttons_for(kind: str) -> int:
+    """wx.MessageDialog style flags (wxOK-style, not wx.ID_*; wxMSW asserts
+    on ID_* values). 'retrycancel' reuses OK/Cancel with relabelled buttons.
+    """
     return {
-        "ok": wx.ID_OK,
-        "okcancel": wx.ID_OK | wx.ID_CANCEL,
-        "yesno": wx.ID_YES | wx.ID_NO,
-        "yesnocancel": wx.ID_YES | wx.ID_NO | wx.ID_CANCEL,
-        "retrycancel": wx.ID_RETRY | wx.ID_CANCEL,
+        "ok": wx.OK,
+        "okcancel": wx.OK | wx.CANCEL,
+        "yesno": wx.YES_NO,
+        "yesnocancel": wx.YES_NO | wx.CANCEL,
+        "retrycancel": wx.OK | wx.CANCEL,
     }[kind]
 
 
@@ -51,6 +54,8 @@ def _show(message: str, title: str = "", kind: str = "info",
     dialog = wx.MessageDialog(window, message, title or "tkwx",
                               _buttons_for(buttons) | _icon_for(kind))
     try:
+        if buttons == "retrycancel" and hasattr(dialog, "SetOKCancelLabels"):
+            dialog.SetOKCancelLabels(wx.ID_RETRY, wx.ID_CANCEL)
         result = dialog.ShowModal()
     finally:
         dialog.Destroy()

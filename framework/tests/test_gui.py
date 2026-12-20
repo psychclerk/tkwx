@@ -188,6 +188,18 @@ class TestWidgetCreation:
         assert combo.get() == "b"
         assert combo.current() == 1
 
+    def test_combobox_readonly_keeps_height(self, root):
+        from framework.tkinter.widgets import Combobox
+        combo = Combobox(root, values=["Standard", "Pro"], state="readonly")
+        combo.pack(fill="x")
+        root.update()
+        combo.configure(state="readonly")
+        root.update()
+        assert combo.get() == ""
+        assert combo.wx_window.GetSize().height >= combo.wx_window.GetBestSize().height - 2
+        combo.configure(state="normal")
+        assert combo.get() == ""
+
     def test_spinbox(self, root):
         from framework.tkinter.widgets import Spinbox
         spin = Spinbox(root, from_=0, to=10)

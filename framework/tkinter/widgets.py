@@ -1044,7 +1044,9 @@ class Combobox(BaseWidget):
         self._options["state"] = value
         self._wx.Enable(value != "disabled")
         if value == "readonly":
-            self._wx.SetWindowStyle(self._wx.GetWindowStyle() | wx.CB_READONLY)
+            self._wx.SetEditable(False)
+        else:
+            self._wx.SetEditable(True)
 
     def _set_width(self, value) -> None:
         self._options["width"] = int(value)
