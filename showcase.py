@@ -438,15 +438,17 @@ class Showcase:
 
         group = tk.LabelFrame(page, text="Font objects (Font / nametofont / families)")
         group.pack(fill="x", padx=12, pady=8)
+        font_state = {"family": "Arial", "size": 14, "bold": True}
         sample = tk.Label(group, text="The quick brown fox 0123",
                           font=("Arial", 14, "bold"))
         sample.pack(side="top", pady=(4, 8))
-        sizes = {"current": 14}
+
+        def apply_font() -> None:
+            sample.configure(font=(font_state["family"], font_state["size"], "bold"))
 
         def set_size(delta: int) -> None:
-            sizes["current"] = max(8, min(40, sizes["current"] + delta))
-            sample.configure(font=("Arial", sizes["current"], "bold"))
-            size_label.configure(text=f"size {sizes['current']}")
+            font_state["size"] = max(8, min(40, font_state["size"] + delta))
+            apply_font()
 
         tk.Button(group, text="A-", command=lambda: set_size(-2)).pack(side="left", padx=4)
         tk.Button(group, text="A+", command=lambda: set_size(+2)).pack(side="left", padx=4)
