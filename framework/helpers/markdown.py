@@ -157,40 +157,28 @@ class MarkdownView(BaseWidget):
         self._schedule_render()
 
     def _schedule_render(self) -> None:
-        if getattr(self, "_render_scheduled", False):
+        if getattr(self, "_render_polling", False):
             return
-        self._render_scheduled = True
-        self._render_retries = 0
-        wx.CallAfter(self._flush_render)
+        self._render_polling = True
+        self._render_polls = 0
+        self._poll_render()
 
-    def _flush_render(self) -> None:
-        self._render_scheduled = False
-        web = self._ensure_webview()
-        window = web.wx_window
+    def _poll_render(self) -> None:
         try:
+            web = self._ensure_webview()
+            window = web.wx_window
+            visible = window.IsShownOnScreen()
             width, height = window.GetSize().x, window.GetSize().y
         except Exception:
-            width = height = 100
-        forced = width <= 1 or height <= 1
-        if forced and self._render_retries < 50:
-            self._render_retries += 1
-            self._render_scheduled = True
-            wx.CallAfter(self._flush_render)
             return
-        web.load_html(self._pending_document, base_url=self._pending_base)
-        if forced and not getattr(self, "_size_watch", False):
-            self._size_watch = True
-            self._needs_reload_on_size = True
-            window.Bind(wx.EVT_SIZE, self._on_size_reload)
-
-    def _on_size_reload(self, event) -> None:
-        event.Skip()
-        if getattr(self, "_needs_reload_on_size", False):
-            size = event.GetSize()
-            if size.x > 1 and size.y > 1:
-                self._needs_reload_on_size = False
-                self._html.load_html(self._pending_document,
-                                     base_url=self._pending_base)
+        ready = visible and width > 1 and height > 1
+        if ready or self._render_polls > 400:
+            self._render_polling = False
+            web.load_html(self._pending_document, base_url=self._pending_base)
+            return
+        self._render_polls += 1
+        from framework.backend.timers import after as _after
+        _after(250, self._poll_render)
 
 
 def _mini_markdown(text: str) -> str:
