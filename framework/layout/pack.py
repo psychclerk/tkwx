@@ -174,28 +174,28 @@ class PackManager:
         ordered += list(reversed([it for it in active
                                   if it.options["side"] == "bottom"]))
         active = ordered
-        run: List[PackItem] = []
-
-        def flush_run():
-            if not run:
-                return
-            horizontal = run[0].options["side"] == "left"
-            row = wx.BoxSizer(wx.HORIZONTAL if horizontal else wx.VERTICAL)
-            for entry in run:
-                _add_to(row, entry)
-            sizer.Add(row, 0, wx.EXPAND)
-            run.clear()
-
-        for item in active:
-            side = item.options["side"]
-            if side in ("left", "right"):
-                if run and run[0].options["side"] != side:
-                    flush_run()
-                run.append(item)
+        index = 0
+        while index < len(active):
+            if active[index].options["side"] in ("left", "right"):
+                lefts: List[PackItem] = []
+                rights: List[PackItem] = []
+                while index < len(active) and active[index].options["side"] in ("left", "right"):
+                    if active[index].options["side"] == "left":
+                        lefts.append(active[index])
+                    else:
+                        rights.append(active[index])
+                    index += 1
+                row = wx.BoxSizer(wx.HORIZONTAL)
+                for entry in lefts:
+                    _add_to(row, entry, axis="horizontal")
+                if rights:
+                    row.AddStretchSpacer()
+                    for entry in rights:
+                        _add_to(row, entry, axis="horizontal")
+                sizer.Add(row, 0, wx.EXPAND)
             else:
-                flush_run()
-                _add_to(sizer, item)
-        flush_run()
+                _add_to(sizer, active[index], axis="vertical")
+                index += 1
         padding = getattr(self.container, "_padding_px", 0)
         if padding:
             outer = wx.BoxSizer(wx.VERTICAL)
@@ -216,7 +216,7 @@ class PackManager:
             parent_window.Layout()
 
 
-def _add_to(sizer: wx.Sizer, item: PackItem) -> None:
+def _add_to(sizer: wx.Sizer, item: PackItem, axis: str = "vertical") -> None:
     """Add one packed widget to a sizer with translated Tk options."""
     widget = item.widget
     opts = item.options
@@ -225,6 +225,10 @@ def _add_to(sizer: wx.Sizer, item: PackItem) -> None:
     flags, proportion = pack_item_flags(
         opts["side"], opts["fill"], opts["expand"], opts["anchor"], ipadx, ipady
     )
+    if axis == "horizontal":
+        flags &= ~(wx.ALIGN_LEFT | wx.ALIGN_RIGHT | wx.ALIGN_CENTER_HORIZONTAL)
+    else:
+        flags &= ~(wx.ALIGN_TOP | wx.ALIGN_BOTTOM | wx.ALIGN_CENTER_VERTICAL)
     left, right = parse_pad(padx, "padx")
     top, bottom = parse_pad(pady, "pady")
     border = 0

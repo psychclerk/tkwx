@@ -471,6 +471,8 @@ class Showcase:
         tk.Label(group, text="Secondary windows:").pack(side="left", padx=(12, 8))
         tk.Button(group, text="Open tool window...", command=self.open_tool_window
                   ).pack(side="left", padx=4)
+        tk.Button(group, text="Open widget gallery...", command=self.open_gallery_window
+                  ).pack(side="left", padx=4)
 
     def open_tool_window(self) -> None:
         if getattr(self, "_tool_window", None) is not None and self._tool_window.winfo_exists():
@@ -492,6 +494,76 @@ class Showcase:
         counter.pack(pady=4)
         tk.Button(win, text="Close", command=win.destroy).pack(pady=4)
         self._tool_window = win
+
+    def open_gallery_window(self) -> None:
+        if getattr(self, "_gallery_window", None) is not None and self._gallery_window.winfo_exists():
+            self._gallery_window.lift()
+            return
+        win = tk.Toplevel(self.root)
+        win.title("Widget gallery")
+        win.geometry("640x520")
+
+        header = tk.Frame(win)
+        header.pack(fill="x", padx=12, pady=(10, 4))
+        tk.Label(header, text="Widget gallery", font=("Arial", 14, "bold")).pack(side="left")
+        tk.Button(header, text="Close", command=win.destroy).pack(side="right")
+
+        form = tk.LabelFrame(win, text="Details")
+        form.pack(fill="x", padx=12, pady=4)
+        tk.Label(form, text="Name:").grid(row=0, column=0, sticky="w", padx=6, pady=4)
+        name_entry = tk.Entry(form)
+        name_entry.grid(row=0, column=1, padx=6, pady=4)
+        tk.Label(form, text="Colour:").grid(row=0, column=2, sticky="w", padx=6)
+        colour_box = ttk.Combobox(form, values=["Red", "Green", "Blue"],
+                                  state="readonly", width=12)
+        colour_box.current(0)
+        colour_box.grid(row=0, column=3, padx=6, pady=4)
+        tk.Label(form, text="Qty:").grid(row=1, column=0, sticky="w", padx=6, pady=4)
+        qty_spin = tk.Spinbox(form, from_=1, to=99, width=6)
+        qty_spin.grid(row=1, column=1, sticky="w", padx=6, pady=4)
+        express = tk.BooleanVar(value=False)
+        tk.Checkbutton(form, text="Express", variable=express).grid(
+            row=1, column=2, columnspan=2, sticky="w", padx=6)
+
+        ship = tk.LabelFrame(win, text="Shipping")
+        ship.pack(fill="x", padx=12, pady=4)
+        ship_var = tk.StringVar(value="ground")
+        for label, value in (("Ground", "ground"), ("Air", "air"), ("Sea", "sea")):
+            tk.Radiobutton(ship, text=label, value=value, variable=ship_var,
+                           command=lambda v=value: self.log(f"shipping -> {v}")
+                           ).pack(side="left", padx=8)
+
+        middle = tk.Frame(win)
+        middle.pack(fill="both", expand=True, padx=12, pady=4)
+        list_frame = tk.Frame(middle)
+        list_frame.pack(side="left", fill="both", expand=True)
+        tk.Label(list_frame, text="Cart items:").pack(anchor="w")
+        cart = tk.Listbox(list_frame, height=6)
+        cart.pack(fill="both", expand=True)
+        for item in ("Widget A", "Widget B", "Gadget C"):
+            cart.insert("end", item)
+
+        side_frame = tk.LabelFrame(middle, text="Preview")
+        side_frame.pack(side="right", fill="y", padx=(8, 0))
+        preview = tk.Canvas(side_frame, width=170, height=90, bg="#f4f4f4")
+        preview.pack(padx=6, pady=6)
+        preview.create_rectangle(10, 10, 90, 60, fill="#7fb2e5", outline="")
+        preview.create_oval(100, 20, 160, 60, fill="#e5c07f", outline="")
+        progress = ttk.Progressbar(side_frame, maximum=100, value=40)
+        progress.pack(padx=6, pady=(0, 6))
+
+        actions = tk.Frame(win)
+        actions.pack(fill="x", padx=12, pady=(4, 10))
+        tk.Button(actions, text="Add item", command=lambda: (
+            cart.insert("end", name_entry.get() or "Item"),
+            self.log("gallery: item added"))).pack(side="left")
+        tk.Button(actions, text="Clear", command=lambda: (
+            cart.delete(0, "end"), self.log("gallery: cart cleared"))).pack(side="left", padx=6)
+        tk.Label(actions, text="Opacity:").pack(side="left", padx=(12, 4))
+        opacity = tk.Scale(actions, from_=0, to=100, orient="horizontal", length=140)
+        opacity.set(80)
+        opacity.pack(side="left")
+        self._gallery_window = win
 
     def tab_markdown(self) -> None:
         page = tk.Frame(self.notebook)
