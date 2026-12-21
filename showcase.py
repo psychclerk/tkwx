@@ -15,7 +15,8 @@ import framework
 framework.activate()
 
 import tkinter as tk  # noqa: E402  (shadow import set up by activate())
-from tkinter import colorchooser, filedialog, messagebox, ttk  # noqa: E402
+from tkinter import (colorchooser, filedialog, fontchooser,  # noqa: E402
+                     messagebox, ttk)
 
 from helpers.markdown import MarkdownView  # noqa: E402
 from helpers.spreadsheet import Spreadsheet  # noqa: E402
@@ -234,6 +235,18 @@ class Showcase:
         menubutton.configure(menu=popup)
         menubutton.pack(side="left", padx=6)
 
+        group = tk.LabelFrame(page, text="DatePicker / TimePicker")
+        group.pack(fill="x", padx=12, pady=8)
+        date_var = tk.StringVar(value="2025-06-15")
+        time_var = tk.StringVar(value="13:45:00")
+        tk.Label(group, text="Date:").pack(side="left", padx=4)
+        tk.DatePicker(group, textvariable=date_var).pack(side="left", padx=4)
+        tk.Label(group, text="Time:").pack(side="left", padx=4)
+        tk.TimePicker(group, textvariable=time_var).pack(side="left", padx=4)
+        tk.Button(group, text="Read",
+                  command=lambda: self.log(f"picker: {date_var.get()} {time_var.get()}")
+                  ).pack(side="left", padx=4)
+
         group = tk.LabelFrame(page, text="Scale + live label (variable binding)")
         group.pack(fill="x", padx=12, pady=8)
         live = tk.IntVar(value=50)
@@ -393,6 +406,8 @@ class Showcase:
             f"askdirectory -> {filedialog.askdirectory(parent=self.root)}")).pack(side="left", padx=4)
         tk.Button(group, text="Pick color...", command=lambda: self.log(
             f"askcolor -> {colorchooser.askcolor(parent=self.root)}")).pack(side="left", padx=4)
+        tk.Button(group, text="Pick font...", command=lambda: self.log(
+            f"askfont -> {fontchooser.askfont(parent=self.root, title='Pick a font')}")).pack(side="left", padx=4)
 
         group = tk.LabelFrame(page, text="Events & timers")
         group.pack(fill="x", padx=12, pady=8)

@@ -109,7 +109,9 @@ monkey-patched, and no Tcl/Tk code runs.
   wx.GraphicsContext), Scrollbar, PanedWindow (two panes), Notebook,
   Treeview (tree and columns modes), ListView (report wx.ListCtrl), Menu
   (menubar, cascades, commands, check/radio items), Menubutton,
-  OptionMenu, Frame.
+  OptionMenu, Frame — plus tkwx extensions: DatePicker (ISO dates,
+  ``textvariable``, ``<<DateChanged>>``) and TimePicker ("HH:MM[:SS]",
+  ``textvariable``, ``<<TimeChanged>>``).
 - **ttk**: Frame, Label, Button, Entry, Combobox, Treeview, Notebook,
   Progressbar, Scrollbar, Checkbutton, Radiobutton, Separator, LabelFrame,
   Panedwindow, Scale — sharing the native wx implementations.
@@ -128,6 +130,7 @@ monkey-patched, and no Tcl/Tk code runs.
   `MouseWheel`, key press/release with keysyms (`<Return>`, `<Key-a>`,
   `<Shift-KeyPress-Return>`, ...) and virtual events (`<<ComboboxSelected>>`,
   `<<NotebookTabChanged>>`, `<<TreeviewSelect>>`, `<<ListboxSelect>>`,
+  `<<DateChanged>>`, `<<TimeChanged>>`,
   `<<Modified>>`, ...). A `command=` callback convention is preserved.
   Returning `"break"` from a handler stops later handlers.
 - **Dialogs**: `messagebox` (showinfo, showwarning, showerror, askyesno,

@@ -200,6 +200,49 @@ class TestWidgetCreation:
         combo.configure(state="normal")
         assert combo.get() == ""
 
+    def test_datepicker(self, root):
+        from datetime import date
+
+        from framework.common import TclError
+        from framework.tkinter.variables import StringVar
+        from framework.tkinter.widgets import DatePicker
+        var = StringVar(value="2025-06-15")
+        picker = DatePicker(root, textvariable=var)
+        picker.pack(fill="x")
+        root.update()
+        assert picker.get() == "2025-06-15"
+        assert picker.get_date() == date(2025, 6, 15)
+        picker.set(date(2024, 12, 31))
+        root.update()
+        assert var.get() == "2024-12-31"
+        events = []
+        picker.bind("<<DateChanged>>", lambda event: events.append(1))
+        picker.event_generate("<<DateChanged>>")
+        assert events == [1]
+        with pytest.raises(TclError):
+            picker.set("2025-02-30")
+
+    def test_timepicker(self, root):
+        from datetime import time
+
+        from framework.common import TclError
+        from framework.tkinter.variables import StringVar
+        from framework.tkinter.widgets import TimePicker
+        var = StringVar(value="13:45:00")
+        picker = TimePicker(root, textvariable=var)
+        picker.pack(fill="x")
+        root.update()
+        assert picker.get_time() == time(13, 45, 0)
+        picker.set("09:30")
+        root.update()
+        assert var.get() == "09:30:00"
+        events = []
+        picker.bind("<<TimeChanged>>", lambda event: events.append(1))
+        picker.event_generate("<<TimeChanged>>")
+        assert events == [1]
+        with pytest.raises(TclError):
+            picker.set("25:99")
+
     def test_spinbox(self, root):
         from framework.tkinter.widgets import Spinbox
         spin = Spinbox(root, from_=0, to=10)

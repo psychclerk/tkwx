@@ -246,6 +246,20 @@ class TestSheetModel:
         assert rows[0] == ["a,b", ""]
 
 
+class TestFontchooser:
+    def test_font_string_conversion(self):
+        import wx
+        from framework.tkinter import fontchooser
+        font = wx.Font(12, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_ITALIC,
+                       wx.FONTWEIGHT_BOLD, True, "Arial")
+        description = fontchooser.wx_font_to_tk_string(font)
+        for part in ("Arial", "12", "bold", "italic", "underline"):
+            assert part in description
+        from framework.tkinter.fonts import to_wx_font
+        round_trip = to_wx_font(description)
+        assert round_trip.GetFaceName() == "Arial"
+
+
 class TestDialogFlagHelpers:
     def test_button_and_icon_flags_exist_on_any_build(self):
         from framework.tkinter.dialogs import _buttons_for, _icon_for

@@ -75,6 +75,8 @@ from framework.tkinter.widgets import (  # noqa: E402,F401
     Frame,
     Label,
     LabelFrame,
+    DatePicker,
+    TimePicker,
     Listbox,
     ListView,
     Menu,

@@ -2709,3 +2709,241 @@ class OptionMenu(BaseWidget):
 
 
 Panedwindow = PanedWindow
+
+
+class DatePicker(BaseWidget):
+    """``wx.adv.DatePickerCtrl`` with a Tk-flavoured API.
+
+    Values are ISO strings ("YYYY-MM-DD"); ``textvariable`` (a StringVar)
+    stays in sync, ``<<DateChanged>>`` fires on user changes.
+    """
+
+    def __init__(self, master=None, cnf: Optional[dict] = None, **kw):
+        BaseWidget.__init__(self, master)
+        self.configure(cnf, **kw)
+
+    def _create_wx(self) -> None:
+        import wx.adv
+        parent = self._parent_content_window()
+        self._wx = wx.adv.DatePickerCtrl(
+            parent, style=wx.adv.DP_DROPDOWN | wx.adv.DP_SHOWCENTURY)
+        self._wx.Bind(wx.adv.EVT_DATE_CHANGED, self._on_change)
+
+    def _on_change(self, event) -> None:
+        if getattr(self, "_syncing", False):
+            event.Skip()
+            return
+        self._fire_virtual("<<DateChanged>>")
+        self._push_to_variable()
+        command = self._options.get("command")
+        if command is not None:
+            command()
+        event.Skip()
+
+    def _fire_virtual(self, name: str) -> None:
+        if self._bridge is not None:
+            self._bridge.generate(name)
+
+    def get(self) -> str:
+        return self._wx.GetValue().FormatISODate()
+
+    def get_date(self):
+        from datetime import date as _date
+        value = self._wx.GetValue()
+        return _date(value.GetYear(), value.GetMonth() + 1, value.GetDay())
+
+    def set(self, value) -> None:
+        self._wx.SetValue(_to_wx_date(value))
+        self._push_to_variable()
+
+    def _push_to_variable(self) -> None:
+        var = self._variable_bindings.get("text")
+        if var is not None and not getattr(self, "_syncing", False):
+            self._syncing = True
+            try:
+                var.set(self.get())
+            finally:
+                self._syncing = False
+
+    def _set_date(self, value) -> None:
+        self._wx.SetValue(_to_wx_date(value))
+
+    def _set_textvariable(self, var) -> None:
+        from framework.tkinter.variables import Variable
+        if var is None:
+            old = self._variable_bindings.pop("text", None)
+            if old is not None:
+                old._unregister_observer(self)
+            return
+        if not isinstance(var, Variable):
+            raise TclError("textvariable must be a StringVar")
+        self._variable_bindings["text"] = var
+        var._register_observer(self)
+        if var.get():
+            self._syncing = True
+            try:
+                self._wx.SetValue(_to_wx_date(var.get()))
+            finally:
+                self._syncing = False
+
+    def variable_changed(self, var) -> None:
+        if self._variable_bindings.get("text") is var:
+            self._syncing = True
+            try:
+                self._wx.SetValue(_to_wx_date(var.get()))
+            finally:
+                self._syncing = False
+
+    def _set_state(self, value) -> None:
+        value = str(value).lower()
+        if value not in ("normal", "readonly", "disabled"):
+            raise TclError(f"bad state {value!r}")
+        self._options["state"] = value
+        self._wx.Enable(value != "disabled")
+
+    def _set_takefocus(self, value) -> None:
+        self._options["takefocus"] = value
+
+
+def _to_wx_date(value) -> "wx.DateTime":
+    import wx.adv  # noqa: F401
+    if isinstance(value, wx.DateTime):
+        return value
+    if hasattr(value, "year") and hasattr(value, "month") and hasattr(value, "day"):
+        return wx.DateTime.FromDMY(value.day, value.month - 1, value.year)
+    text = str(value).strip()
+    if text in ("", "now", "today"):
+        return wx.DateTime.Now()
+    parts = text.replace("/", "-").split("-")
+    if len(parts) == 3:
+        try:
+            year, month, day = (int(p) for p in parts)
+        except ValueError:
+            raise TclError(f"bad date {value!r}: use YYYY-MM-DD") from None
+        import calendar
+        if not (1 <= month <= 12 and 1 <= day <= calendar.monthrange(year, month)[1]):
+            raise TclError(f"bad date {value!r}: not a real calendar date")
+        return wx.DateTime.FromDMY(day, month - 1, year)
+    raise TclError(f"bad date {value!r}: use YYYY-MM-DD")
+
+
+class TimePicker(BaseWidget):
+    """``wx.adv.TimePickerCtrl`` with a Tk-flavoured API.
+
+    Values are "HH:MM" or "HH:MM:SS" strings; ``textvariable`` stays in
+    sync (always "HH:MM:SS"), ``<<TimeChanged>>`` fires on user changes.
+    """
+
+    def __init__(self, master=None, cnf: Optional[dict] = None, **kw):
+        BaseWidget.__init__(self, master)
+        self.configure(cnf, **kw)
+
+    def _create_wx(self) -> None:
+        import wx.adv
+        parent = self._parent_content_window()
+        self._wx = wx.adv.TimePickerCtrl(parent)
+        self._wx.Bind(wx.adv.EVT_TIME_CHANGED, self._on_change)
+
+    def _on_change(self, event) -> None:
+        if getattr(self, "_syncing", False):
+            event.Skip()
+            return
+        self._fire_virtual("<<TimeChanged>>")
+        self._push_to_variable()
+        command = self._options.get("command")
+        if command is not None:
+            command()
+        event.Skip()
+
+    def _fire_virtual(self, name: str) -> None:
+        if self._bridge is not None:
+            self._bridge.generate(name)
+
+    def get(self) -> str:
+        return self._wx.GetValue().FormatISOTime()
+
+    def get_time(self):
+        from datetime import time as _time
+        value = self._wx.GetValue()
+        return _time(value.GetHour(), value.GetMinute(), value.GetSecond())
+
+    def set(self, value) -> None:
+        self._wx.SetValue(_to_wx_time(value))
+        self._push_to_variable()
+
+    def _push_to_variable(self) -> None:
+        var = self._variable_bindings.get("text")
+        if var is not None and not getattr(self, "_syncing", False):
+            self._syncing = True
+            try:
+                var.set(self.get())
+            finally:
+                self._syncing = False
+
+    def _set_time(self, value) -> None:
+        self._wx.SetValue(_to_wx_time(value))
+
+    def _set_textvariable(self, var) -> None:
+        from framework.tkinter.variables import Variable
+        if var is None:
+            old = self._variable_bindings.pop("text", None)
+            if old is not None:
+                old._unregister_observer(self)
+            return
+        if not isinstance(var, Variable):
+            raise TclError("textvariable must be a StringVar")
+        self._variable_bindings["text"] = var
+        var._register_observer(self)
+        if var.get():
+            self._syncing = True
+            try:
+                self._wx.SetValue(_to_wx_time(var.get()))
+            finally:
+                self._syncing = False
+
+    def variable_changed(self, var) -> None:
+        if self._variable_bindings.get("text") is var:
+            self._syncing = True
+            try:
+                self._wx.SetValue(_to_wx_time(var.get()))
+            finally:
+                self._syncing = False
+
+    def _set_state(self, value) -> None:
+        value = str(value).lower()
+        if value not in ("normal", "readonly", "disabled"):
+            raise TclError(f"bad state {value!r}")
+        self._options["state"] = value
+        self._wx.Enable(value != "disabled")
+
+    def _set_takefocus(self, value) -> None:
+        self._options["takefocus"] = value
+
+
+def _to_wx_time(value) -> "wx.DateTime":
+    if isinstance(value, wx.DateTime):
+        return value
+    if hasattr(value, "hour") and hasattr(value, "minute"):
+        result = wx.DateTime.Now()
+        result.SetHour(int(value.hour))
+        result.SetMinute(int(value.minute))
+        result.SetSecond(int(getattr(value, "second", 0) or 0))
+        return result
+    text = str(value).strip()
+    if text in ("", "now"):
+        return wx.DateTime.Now()
+    parts = text.split(":")
+    if len(parts) in (2, 3):
+        try:
+            hour, minute = int(parts[0]), int(parts[1])
+            second = int(parts[2]) if len(parts) == 3 else 0
+        except ValueError:
+            raise TclError(f"bad time {value!r}: use HH:MM or HH:MM:SS") from None
+        if not (0 <= hour <= 23 and 0 <= minute <= 59 and 0 <= second <= 59):
+            raise TclError(f"bad time {value!r}: components out of range")
+        result = wx.DateTime.Now()
+        result.SetHour(hour)
+        result.SetMinute(minute)
+        result.SetSecond(second)
+        return result
+    raise TclError(f"bad time {value!r}: use HH:MM or HH:MM:SS")

@@ -684,6 +684,81 @@ def _():
         root.destroy()
 
 
+@check("widget: DatePicker (set/get, variable, event, validation)")
+def _():
+    from datetime import date
+    root = make_root()
+    try:
+        var = tk.StringVar(value="2025-06-15")
+        picker = tk.DatePicker(root, textvariable=var)
+        picker.pack(fill="x")
+        root.update()
+        assert picker.get() == "2025-06-15"
+        assert picker.get_date() == date(2025, 6, 15)
+        picker.set(date(2024, 12, 31))
+        root.update()
+        assert picker.get() == "2024-12-31"
+        assert var.get() == "2024-12-31"
+        events = []
+        picker.bind("<<DateChanged>>", lambda event: events.append(1))
+        picker.event_generate("<<DateChanged>>")
+        assert events == [1]
+        for bad in ("junk", "2025-13-01", "2025-02-30"):
+            try:
+                picker.set(bad)
+                raise AssertionError("bad date must raise TclError")
+            except TclError:
+                pass
+    finally:
+        root.destroy()
+
+
+@check("widget: TimePicker (set/get, variable, event, validation)")
+def _():
+    from datetime import time
+    root = make_root()
+    try:
+        var = tk.StringVar(value="13:45:00")
+        picker = tk.TimePicker(root, textvariable=var)
+        picker.pack(fill="x")
+        root.update()
+        assert picker.get() == "13:45:00"
+        assert picker.get_time() == time(13, 45, 0)
+        picker.set("09:30")
+        root.update()
+        assert picker.get() == "09:30:00"
+        assert var.get() == "09:30:00"
+        events = []
+        picker.bind("<<TimeChanged>>", lambda event: events.append(1))
+        picker.event_generate("<<TimeChanged>>")
+        assert events == [1]
+        for bad in ("25:00", "noon", "12:99"):
+            try:
+                picker.set(bad)
+                raise AssertionError("bad time must raise TclError")
+            except TclError:
+                pass
+    finally:
+        root.destroy()
+
+
+@check("dialog: fontchooser API and font string conversion")
+def _():
+    from framework.tkinter import fontchooser
+    assert callable(fontchooser.askfont)
+    assert callable(fontchooser.wx_font_to_tk_string)
+    import wx
+    bold = wx.Font(12, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_ITALIC,
+                   wx.FONTWEIGHT_BOLD, True, "Arial")
+    description = fontchooser.wx_font_to_tk_string(bold)
+    for part in ("Arial", "12", "bold", "italic", "underline"):
+        assert part in description, description
+    from framework.tkinter.fonts import to_wx_font
+    round_trip = to_wx_font(description)
+    assert round_trip.GetFaceName() == "Arial"
+    assert round_trip.GetPointSize() == 12
+
+
 @check("widget: ttk package widgets")
 def _():
     root = make_root()
