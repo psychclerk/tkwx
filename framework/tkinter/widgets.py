@@ -1051,6 +1051,16 @@ class Text(BaseWidget):
     def mark_names(self) -> tuple:
         return tuple(self._marks) + ("insert",)
 
+    def selection_range(self):
+        start = self._wx.GetSelectionStart()
+        end = self._wx.GetSelectionEnd()
+        if start >= end:
+            return None
+        return (self._pos_to_index(start), self._pos_to_index(end))
+
+    def selection_clear(self) -> None:
+        self._wx.SetInsertionPoint(self._wx.GetInsertionPoint())
+
     def image_create(self, index: str, **kw):
         raise TclError("Text.image_create is not supported (wx.TextCtrl cannot "
                        "embed images); use Canvas or a WebView instead")
@@ -1407,6 +1417,58 @@ class Listbox(BaseWidget):
     def selection_includes(self, index) -> bool:
         return self._wx.IsSelected(int(index))
 
+    def xview(self, *args):
+        if not args:
+            return (0.0, 1.0)
+        return None
+
+    def yview(self, *args):
+        if not args:
+            count = max(1, self._wx.GetCount())
+            first_visible = 0
+            return (first_visible / count, min(1.0, first_visible / count + 0.5))
+        if args[0] == "moveto":
+            count = max(1, self._wx.GetCount())
+            self._wx.SetFirstItem(min(count - 1, int(float(args[1]) * count)))
+            return None
+        if args[0] == "scroll":
+            count = max(1, self._wx.GetCount())
+            units = int(args[2])
+            current = self._wx.GetSelections()[0] if self._wx.GetSelections() else 0
+            direction = 1 if str(args[1]) not in ("-1",) else -1
+            self._wx.SetFirstItem(max(0, min(count - 1, current + direction * units)))
+            return None
+        return None
+
+    def bbox(self, index=None):
+        if index is None:
+            selection = self.curselection()
+            if not selection:
+                return ""
+            index = selection[0]
+        try:
+            rect = self._wx.GetItemRect(int(index))
+        except Exception:
+            return ""
+        if rect.width == 0 and rect.height == 0:
+            return ""
+        return (rect.x, rect.y, rect.width, rect.height)
+
+    def itemcget(self, index, option: str):
+        key = option.lstrip("-")
+        if key == "text":
+            return self.get(int(index))
+        if key == "background":
+            return None
+        raise TclError(f"unknown option {option!r} for listbox item")
+
+    def nearest(self, y: int) -> int:
+        count = self._wx.GetCount()
+        if not count:
+            return -1
+        row_height = max(1, self._wx.GetCharHeight() + 2)
+        return max(0, min(count - 1, int(y) // row_height))
+
     def size(self) -> int:
         return self._wx.GetCount()
 
@@ -1652,6 +1714,35 @@ class Spinbox(BaseWidget):
 
     def _set_increment(self, value) -> None:
         self._options["increment"] = value
+
+    def insert(self, index, text: str) -> None:
+        value = self._wx.GetValue()
+        text = str(text)
+        position = len(str(value)) if str(index) == "end" else max(0, int(index))
+        merged = f"{value}"[:position] + text + f"{value}"[position:]
+        try:
+            self._wx.SetValue(int(merged))
+        except (TypeError, ValueError):
+            raise TclError(f"spinbox value must stay numeric, got {merged!r}") from None
+
+    def delete(self, index1, index2=None) -> None:
+        value = str(self._wx.GetValue())
+        first = len(value) if str(index1) == "end" else max(0, int(index1))
+        last = len(value) if index2 is None or str(index2) == "end" else int(index2)
+        merged = value[:first] + value[last:]
+        try:
+            self._wx.SetValue(int(merged) if merged not in ("", "-") else 0)
+        except ValueError:
+            raise TclError(f"spinbox value must stay numeric, got {merged!r}") from None
+
+    def index(self, index) -> int:
+        if str(index) == "end":
+            return len(str(self._wx.GetValue()))
+        return int(index)
+
+    def selection_range(self):
+        selection = self._wx.GetSelection()
+        return (selection[0], selection[1])
 
     def _set_textvariable(self, var) -> None:
         from framework.tkinter.variables import Variable
@@ -1995,6 +2086,26 @@ class Notebook(BaseWidget):
         self._wx.SetSelection(self._tab_index(tab_id))
         return None
 
+    def tabs(self):
+        return tuple(getattr(self, "_pages", []))
+
+    def enable_traversal(self) -> None:
+        self._wx.Bind(wx.EVT_CHAR_HOOK, self._on_traversal_key)
+
+    def _on_traversal_key(self, event) -> None:
+        if event.ControlDown() and event.GetKeyCode() == wx.WXK_TAB:
+            count = self._wx.GetPageCount()
+            if count:
+                direction = -1 if event.ShiftDown() else 1
+                self._wx.SetSelection((self._wx.GetSelection() + direction) % count)
+            return
+        if event.AltDown():
+            for index in range(min(9, self._wx.GetPageCount())):
+                if event.GetUnicodeKey() == ord(str(index + 1)):
+                    self._wx.SetSelection(index)
+                    return
+        event.Skip()
+
     def index(self, tab_id) -> int:
         return self._tab_index(tab_id)
 
@@ -2116,6 +2227,9 @@ class PanedWindow(BaseWidget):
             self._wx.SetSashPosition(_dip(self._wx, int(newpos)))
             return None
         return self._wx.GetSashPosition()
+
+    def paneconfig(self, child, **kw) -> None:
+        self.paneconfigure(child, **kw)
 
     def panecget(self, child, option: str):
         for child_widget, weight in self._panes:
@@ -2439,6 +2553,17 @@ class Canvas(_PanelBorderMixin, BaseWidget):
         if tag == "all":
             return tuple(it["id"] for it in self._items)
         return tuple(sorted(self._resolve_ids(tag)))
+
+    def type(self, tag_or_id) -> Optional[str]:
+        for item in self._items:
+            if item["id"] in self._resolve_ids(tag_or_id):
+                return item["kind"]
+        return None
+
+    def tag_unbind(self, tag: str, sequence: str, funcid=None) -> None:
+        bindings = self._tag_bindings.get(str(tag))
+        if bindings is not None:
+            bindings.pop(sequence, None)
 
     def find_closest(self, x: int, y: int, halo=None, start=None) -> Tuple[int, ...]:
         best_id, best_distance = None, None

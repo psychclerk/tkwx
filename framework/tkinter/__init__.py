@@ -62,7 +62,11 @@ from framework.tkinter.variables import (
 )
 from framework.tkinter.events import Event  # noqa: F401
 from framework.tkinter.fonts import Font, families, nametofont  # noqa: F401
-from framework.tkinter.images import PhotoImage  # noqa: F401
+from framework.tkinter.images import BitmapImage, PhotoImage  # noqa: F401
+
+image_types = ("photo", "bitmap")
+OK = "ok"
+CANCEL = "cancel"
 
 from framework.tkinter.dialogs import (  # noqa: E402,F401
     colorchooser,
