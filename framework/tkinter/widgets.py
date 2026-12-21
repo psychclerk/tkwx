@@ -186,6 +186,11 @@ class _LabelWindow(wx.Panel):
         self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
         self.Bind(wx.EVT_PAINT, self._on_paint)
 
+    def SetLabel(self, value: str) -> None:
+        wx.Window.SetLabel(self, str(value))
+        self.InvalidateBestSize()
+        self.Refresh()
+
     def SetWrap(self, width: int) -> None:
         self._wrap_width = int(width)
         self.InvalidateBestSize()
