@@ -170,6 +170,10 @@ class PackManager:
         self.container.reset_content_sizer()
         sizer = wx.BoxSizer(wx.VERTICAL)
         active = [it for it in self.items if not it.removed and it.widget.winfo_exists()]
+        ordered = [it for it in active if it.options["side"] != "bottom"]
+        ordered += list(reversed([it for it in active
+                                  if it.options["side"] == "bottom"]))
+        active = ordered
         run: List[PackItem] = []
 
         def flush_run():
