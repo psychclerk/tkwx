@@ -1501,7 +1501,20 @@ class Notebook(BaseWidget):
 
     def _on_page_changed(self, event) -> None:
         self._fire_virtual("<<NotebookTabChanged>>")
+        page = self._wx.GetCurrentPage()
+        if page is not None:
+            self._layout_page_tree(page)
         event.Skip()
+
+    @staticmethod
+    def _layout_page_tree(window, depth: int = 0) -> None:
+        if window is None or depth > 20:
+            return
+        sizer = window.GetSizer()
+        if sizer is not None:
+            sizer.Layout()
+        for child in window.GetChildren():
+            Notebook._layout_page_tree(child, depth + 1)
 
     def _fire_virtual(self, name: str) -> None:
         if self._bridge is not None:

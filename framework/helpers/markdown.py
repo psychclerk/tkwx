@@ -174,6 +174,10 @@ class MarkdownView(BaseWidget):
         ready = visible and width > 1 and height > 1
         if ready or self._render_polls > 400:
             self._render_polling = False
+            try:
+                self._panel.Layout()
+            except Exception:
+                pass
             web.load_html(self._pending_document, base_url=self._pending_base)
             return
         self._render_polls += 1
