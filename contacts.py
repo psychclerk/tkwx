@@ -60,7 +60,7 @@ class ContactsApp(tk.Tk):
         self.search_var = tk.StringVar()
         self.search_var.trace_add("write", lambda *_: self.reload(self.search_var.get()))
         self.search_entry = tk.Entry(bar, textvariable=self.search_var, width=32)
-        self.search_entry.pack(side="left", padx=(4, 12))
+        self.search_entry.pack(side="left", padx=(4, 12), fill="x", expand=True)
 
         tk.Button(bar, text="New contact...", command=self.on_new).pack(side="left")
         tk.Button(bar, text="Edit...", command=self.on_edit).pack(side="left", padx=6)

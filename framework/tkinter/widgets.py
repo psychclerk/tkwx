@@ -191,6 +191,12 @@ class _LabelWindow(wx.Panel):
         self.InvalidateBestSize()
         self.Refresh()
 
+    def AcceptsFocus(self) -> bool:
+        return False
+
+    def AcceptsFocusFromKeyboard(self) -> bool:
+        return False
+
     def SetWrap(self, width: int) -> None:
         self._wrap_width = int(width)
         self.InvalidateBestSize()
