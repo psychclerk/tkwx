@@ -8,8 +8,13 @@ delete. Run it with:
 
 import os
 import sqlite3
-import tkinter as tk
-from tkinter import messagebox, ttk
+
+import framework
+
+framework.activate()
+
+import tkinter as tk  # noqa: E402  (shadow import set up by activate())
+from tkinter import messagebox, ttk  # noqa: E402
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "contacts.db")
 
@@ -173,5 +178,5 @@ statusbar.pack(side="bottom", fill="x")
 
 root.bind("<Escape>", lambda event: root.destroy())
 root.protocol("WM_DELETE_WINDOW", root.destroy)
-reload_table()
-root.mainloop()
+if __name__ == "__main__":
+    root.mainloop()
