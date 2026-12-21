@@ -17,6 +17,7 @@ framework.activate()
 import tkinter as tk  # noqa: E402  (shadow import set up by activate())
 from tkinter import (colorchooser, filedialog, fontchooser,  # noqa: E402
                      messagebox, ttk)
+from tkinter.font import families, nametofont  # noqa: E402
 
 from helpers.markdown import MarkdownView  # noqa: E402
 from helpers.spreadsheet import Spreadsheet  # noqa: E402
@@ -111,6 +112,7 @@ class Showcase:
         self.tab_canvas()
         self.tab_layout()
         self.tab_dialogs()
+        self.tab_variables_fonts()
         self.tab_markdown()
         self.tab_webview()
         self.tab_spreadsheet()
@@ -417,6 +419,76 @@ class Showcase:
         tk.Button(page, text="Log a timer tick in 1.5s",
                   command=lambda: self.root.after(1500, lambda: self.log("timer: fired"))
                   ).pack(pady=4)
+
+    def tab_variables_fonts(self) -> None:
+        page = tk.Frame(self.notebook)
+        self.notebook.add(page, text="Vars & Fonts")
+
+        group = tk.LabelFrame(page, text="Variables (DoubleVar binding)")
+        group.pack(fill="x", padx=12, pady=8)
+        tk.Label(group, text="Scale value:").pack(side="left", padx=(12, 4))
+        slider = tk.Scale(group, from_=0, to=100, resolution=0.5, length=280,
+                          orient="horizontal", variable=tk.DoubleVar(value=50))
+        slider.set(50)
+        slider.pack(side="left", padx=4)
+        readout = tk.Label(group, text="0")
+        readout.pack(side="left", padx=12)
+        slider.configure(command=lambda value: readout.configure(
+            text=f"{float(value):.1f} (resolution 0.5)"))
+
+        group = tk.LabelFrame(page, text="Font objects (Font / nametofont / families)")
+        group.pack(fill="x", padx=12, pady=8)
+        sample = tk.Label(group, text="The quick brown fox 0123",
+                          font=("Arial", 14, "bold"))
+        sample.pack(side="top", pady=(4, 8))
+        sizes = {"current": 14}
+
+        def set_size(delta: int) -> None:
+            sizes["current"] = max(8, min(40, sizes["current"] + delta))
+            sample.configure(font=("Arial", sizes["current"], "bold"))
+            size_label.configure(text=f"size {sizes['current']}")
+
+        tk.Button(group, text="A-", command=lambda: set_size(-2)).pack(side="left", padx=4)
+        tk.Button(group, text="A+", command=lambda: set_size(+2)).pack(side="left", padx=4)
+        family_box = ttk.Combobox(group, values=sorted(families()), state="readonly", width=24)
+        family_box.set("Arial")
+        family_box.pack(side="left", padx=12)
+
+        def pick_family(event=None) -> None:
+            sample.configure(family=family_box.get())
+            self.log(f"font family -> {family_box.get()}")
+
+        family_box.bind("<<ComboboxSelected>>", pick_family)
+        default_name = tk.Label(group, text="nametofont('TkDefaultFont') -> "
+                                            f"{nametofont('TkDefaultFont').actual()['family']}")
+        default_name.pack(side="left", padx=12)
+
+        group = tk.LabelFrame(page, text="Toplevel windows")
+        group.pack(fill="x", padx=12, pady=8)
+        tk.Label(group, text="Secondary windows:").pack(side="left", padx=(12, 8))
+        tk.Button(group, text="Open tool window...", command=self.open_tool_window
+                  ).pack(side="left", padx=4)
+
+    def open_tool_window(self) -> None:
+        if getattr(self, "_tool_window", None) is not None and self._tool_window.winfo_exists():
+            self._tool_window.lift()
+            return
+        win = tk.Toplevel(self.root)
+        win.title("Tool window")
+        win.geometry("340x150")
+        tk.Label(win, text="A secondary Toplevel window.").pack(pady=(16, 4))
+        clicks = {"n": 0}
+
+        def bump() -> None:
+            clicks["n"] += 1
+            plural = "s" if clicks["n"] != 1 else ""
+            counter.configure(text=f"Clicked {clicks['n']} time{plural}")
+
+        tk.Button(win, text="Count a click", command=bump).pack(pady=4)
+        counter = tk.Label(win, text="Clicked 0 times")
+        counter.pack(pady=4)
+        tk.Button(win, text="Close", command=win.destroy).pack(pady=4)
+        self._tool_window = win
 
     def tab_markdown(self) -> None:
         page = tk.Frame(self.notebook)
