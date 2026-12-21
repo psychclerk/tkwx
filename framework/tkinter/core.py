@@ -145,6 +145,39 @@ class Misc:
     def winfo_pointery(self) -> int:
         return wx.GetMousePosition().y
 
+    def winfo_pointerxy(self):
+        position = wx.GetMousePosition()
+        return (position.x, position.y)
+
+    def winfo_containing(self, x=None, y=None) -> Optional["BaseWidget"]:
+        if x is None or y is None:
+            position = wx.GetMousePosition()
+        else:
+            position = wx.Point(int(x), int(y))
+        found = wx.FindWindowAtPointer(position)
+        while found is not None:
+            widget = _WX_WIDGET_REGISTRY.get(id(found))
+            if widget is not None:
+                return widget
+            found = found.GetParent()
+        return None
+
+    def focus_set(self) -> None:
+        window = getattr(self, "_wx", None)
+        if window is not None:
+            window.SetFocus()
+
+    focus_force = focus_set
+
+    def clipboard_clear(self) -> None:
+        self.winfo_toplevel().clipboard_clear()
+
+    def clipboard_append(self, string: str) -> None:
+        self.winfo_toplevel().clipboard_append(string)
+
+    def clipboard_get(self) -> str:
+        return self.winfo_toplevel().clipboard_get()
+
     def _wx_size(self) -> wx.Size:
         return self.wx_window.GetSize()
 
@@ -531,6 +564,23 @@ class BaseWidget(Misc):
         return f"<{type(self).__name__} at {id(self):#x}>"
 
 
+Widget = BaseWidget
+
+
+class Tcl:
+    """Placeholder mirroring ``tkinter.Tcl``.
+
+    tkwx never embeds a raw Tcl interpreter, so instantiation raises a
+    clear TclError instead of failing later with cryptic errors.
+    """
+
+    def __init__(self, *args, **kwargs):
+        raise TclError(
+            "tkwx does not provide a raw Tcl interpreter (tkinter.Tcl); "
+            "use tk.Tk() for a windowing application"
+        )
+
+
 _WX_WIDGET_REGISTRY: Dict[int, BaseWidget] = {}
 
 
@@ -764,6 +814,8 @@ class Toplevel(Misc):
     wm_protocol = protocol
     wm_state = state
     wm_withdraw = withdraw
+    wm_iconbitmap = iconbitmap
+    wm_iconphoto = iconphoto
     wm_deiconify = deiconify
     wm_iconify = iconify
     wm_maxsize = maxsize
@@ -798,6 +850,8 @@ class Tk(Toplevel):
         global _default_root
         if _default_root is None:
             _default_root = self
+        self._option_db: Dict[str, str] = {}
+        self._strict_motif = False
         options = dict(cnf or {})
         options.update(kw)
         self._apply_toplevel_options(options)
@@ -809,6 +863,68 @@ class Tk(Toplevel):
 
     def quit(self) -> None:
         get_application().quit()
+
+    def bell(self, displayof=None) -> None:
+        try:
+            wx.Bell()
+        except Exception:
+            pass
+
+    def clipboard_clear(self) -> None:
+        if wx.TheClipboard.Open():
+            try:
+                wx.TheClipboard.Clear()
+            finally:
+                wx.TheClipboard.Close()
+
+    def clipboard_append(self, string: str) -> None:
+        if wx.TheClipboard.Open():
+            try:
+                wx.TheClipboard.SetData(wx.TextDataObject(str(string)))
+            finally:
+                wx.TheClipboard.Close()
+
+    def clipboard_get(self) -> str:
+        if not wx.TheClipboard.Open():
+            return ""
+        try:
+            data = wx.TextDataObject()
+            if wx.TheClipboard.GetData(data):
+                return data.GetText()
+            return ""
+        finally:
+            wx.TheClipboard.Close()
+
+    def option_add(self, pattern: str, value, priority=None) -> None:
+        self._option_db[str(pattern)] = str(value)
+
+    def option_get(self, name: str, klass: str) -> str:
+        for pattern, value in self._option_db.items():
+            tail = pattern.split(".")[-1].strip("*!")
+            if tail.lower() in (str(name).lower(), str(klass).lower()):
+                return value
+        return ""
+
+    def option_clear(self) -> None:
+        self._option_db.clear()
+
+    def report_callback_exception(self, exc, val, tb) -> None:
+        import sys
+        import traceback
+        sys.stderr.write("Exception in Tk callback:\n")
+        traceback.print_exception(exc, val, tb)
+
+    def tk_strictMotif(self, value=None):
+        if value is None:
+            return self._strict_motif
+        self._strict_motif = bool(value)
+        return None
+
+    def focus_set(self) -> None:
+        self._root_frame.SetFocus()
+
+    focus_force = focus_set
+    focus_get = lambda self: self._root_frame.FindFocus()
 
     def destroy(self) -> None:
         global _default_root

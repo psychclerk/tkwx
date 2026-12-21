@@ -21,7 +21,7 @@ from framework.tkinter.constants import (
 )
 from framework.tkinter.core import BaseWidget, Misc, Tk, Toplevel, _to_wx_color
 from framework.tkinter.fonts import to_wx_font
-from framework.tkinter.images import PhotoImage
+from framework.tkinter.images import BitmapImage, PhotoImage
 
 
 def _dip(window, value: int) -> int:
@@ -167,21 +167,187 @@ class Frame(_PanelBorderMixin, BaseWidget):
             self._relayout()
 
 
+class _LabelWindow(wx.Panel):
+    """Custom label window: paints text and an image with Tk semantics.
+
+    wx.StaticText cannot display images, so Label uses this custom window;
+    it implements compound layout, word wrap, justification and anchoring.
+    """
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self._wrap_width = 0
+        self._h_align = wx.ALIGN_CENTER_HORIZONTAL
+        self._v_align = wx.ALIGN_CENTER_VERTICAL
+        self._bitmap = None
+        self._compound = "none"
+        self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
+        self.Bind(wx.EVT_PAINT, self._on_paint)
+
+    def SetWrap(self, width: int) -> None:
+        self._wrap_width = int(width)
+        self.InvalidateBestSize()
+        self.Refresh()
+
+    def SetJustify(self, flag: int) -> None:
+        self._h_align = flag
+        self.Refresh()
+
+    def SetVerticalAlign(self, flag: int) -> None:
+        self._v_align = flag
+        self.Refresh()
+
+    def SetCompound(self, value: str) -> None:
+        self._compound = value
+        self.InvalidateBestSize()
+        self.Refresh()
+
+    def SetImageBitmap(self, bitmap) -> None:
+        self._bitmap = bitmap
+        self.InvalidateBestSize()
+        self.Refresh()
+
+    def _label_text(self) -> str:
+        return wx.Window.GetLabel(self) or ""
+
+    def DoGetBestSize(self) -> wx.Size:
+        return self._compute_best_size()
+
+    def _compute_best_size(self) -> wx.Size:
+        dc = wx.ClientDC(self)
+        dc.SetFont(self.GetFont())
+        lines = self._wrapped_lines(dc, self._wrap_width)
+        text_w = max((dc.GetTextExtent(line)[0] for line in lines), default=0)
+        text_h = sum(dc.GetTextExtent(line)[1] for line in lines) \
+            if lines else 0
+        img_w = img_h = 0
+        if self._bitmap is not None:
+            img_w, img_h = self._bitmap.GetWidth(), self._bitmap.GetHeight()
+        if self._bitmap is not None and self._compound == "none":
+            return wx.Size(max(1, img_w), max(1, img_h))
+        if self._compound in ("left", "right"):
+            best = wx.Size(img_w + text_w + 4, max(img_h, text_h))
+        elif self._compound in ("top", "bottom"):
+            best = wx.Size(max(img_w, text_w), img_h + text_h + 2)
+        else:
+            best = wx.Size(max(text_w, img_w), max(text_h, img_h))
+        return wx.Size(max(best.width, 1), max(best.height, 1))
+
+    def _wrapped_lines(self, dc, limit=None) -> list:
+        text = self._label_text()
+        if not text:
+            return []
+        if limit is None:
+            limit = self._wrap_width
+        if not limit or limit <= 0:
+            return text.split("\n")
+        lines = []
+        for paragraph in text.split("\n"):
+            words = paragraph.split(" ")
+            current = ""
+            for word in words:
+                candidate = f"{current} {word}".strip()
+                if current and dc.GetTextExtent(candidate)[0] > limit:
+                    lines.append(current)
+                    current = word
+                else:
+                    current = candidate
+            lines.append(current)
+        return lines
+
+    def _on_paint(self, event) -> None:
+        dc = wx.AutoBufferedPaintDC(self)
+        dc.SetBackground(wx.Brush(self.GetBackgroundColour()))
+        dc.Clear()
+        dc.SetFont(self.GetFont())
+        dc.SetTextForeground(self.GetForegroundColour())
+        client = self.GetClientSize()
+        lines = self._wrapped_lines(dc, self._wrap_width or client.width)
+        line_height = max(1, dc.GetCharHeight())
+        text_h = line_height * len(lines)
+        text_w = max((dc.GetTextExtent(line)[0] for line in lines), default=0)
+        img_w = img_h = 0
+        if self._bitmap is not None:
+            img_w, img_h = self._bitmap.GetWidth(), self._bitmap.GetHeight()
+
+        if self._h_align == wx.ALIGN_RIGHT:
+            base_x = client.width - max(text_w, img_w)
+        elif self._h_align == wx.ALIGN_LEFT:
+            base_x = 0
+        else:
+            base_x = (client.width - max(text_w, img_w)) // 2
+        if self._v_align == wx.ALIGN_TOP:
+            base_y = 0
+        elif self._v_align == wx.ALIGN_BOTTOM:
+            base_y = client.height - max(text_h, img_h)
+        else:
+            base_y = (client.height - max(text_h, img_h)) // 2
+
+        if self._bitmap is not None:
+            if self._compound in ("left", "right"):
+                img_x = base_x if self._compound == "left" \
+                    else client.width - img_w - base_x
+                self._paint_image(dc, img_x, (client.height - img_h) // 2)
+                text_x = (base_x + img_w + 4) if self._compound == "left" \
+                    else base_x
+                if text_x + text_w > client.width or self._compound == "right":
+                    text_x = max(0, text_x)
+                self._paint_text(dc, lines, line_height, text_x, base_y)
+            elif self._compound in ("top", "bottom"):
+                img_y = base_y if self._compound == "top" \
+                    else client.height - img_h - base_y
+                self._paint_image(dc, (client.width - img_w) // 2, img_y)
+                text_y = (base_y + img_h + 2) if self._compound == "top" \
+                    else base_y
+                self._paint_text(dc, lines, line_height, base_x, text_y)
+            elif self._compound == "center":
+                self._paint_image(dc, (client.width - img_w) // 2,
+                                  (client.height - img_h) // 2)
+            else:
+                self._paint_image(dc, (client.width - img_w) // 2,
+                                  (client.height - img_h) // 2)
+        else:
+            self._paint_text(dc, lines, line_height, base_x, base_y)
+
+    def _paint_image(self, dc, x: int, y: int) -> None:
+        if self._bitmap is not None:
+            dc.DrawBitmap(self._bitmap, int(x), int(y), True)
+
+    def _paint_text(self, dc, lines, line_height: int, x: int, y: int) -> None:
+        for offset, line in enumerate(lines):
+            line_w = dc.GetTextExtent(line)[0]
+            if self._h_align == wx.ALIGN_RIGHT:
+                draw_x = x - (text_w_diff := (max((dc.GetTextExtent(l)[0] for l in lines), default=0) - line_w))
+            else:
+                draw_x = x
+            dc.DrawText(line, int(draw_x), int(y + offset * line_height))
+
+
 class Label(BaseWidget):
-    """``wx.StaticText``."""
+    """Tk-compatible Label: text/image/compound on a custom paint window."""
 
     def __init__(self, master=None, cnf: Optional[dict] = None, **kw):
         BaseWidget.__init__(self, master)
-        self._image: Optional[PhotoImage] = None
+        self._image = None
         self.configure(cnf, **kw)
 
     def _create_wx(self) -> None:
         parent = self._parent_content_window()
-        self._wx = wx.StaticText(parent, label="")
+        self._wx = _LabelWindow(parent)
 
     def _set_text(self, value) -> None:
         self._options["text"] = str(value)
         self._wx.SetLabel(str(value))
+        self._refresh_label_size()
+
+    def _refresh_label_size(self) -> None:
+        if "width" in self._options or "height" in self._options:
+            self._apply_char_size()
+            return
+        try:
+            self._wx.SetMinSize(self._wx._compute_best_size())
+        except Exception:
+            pass
         self._relayout()
 
     def _get_text(self) -> str:
@@ -206,33 +372,33 @@ class Label(BaseWidget):
             self._set_text(var.get())
 
     def _set_image(self, image) -> None:
-        if image is not None and not isinstance(image, PhotoImage):
-            raise TclError("image must be a PhotoImage")
+        if image is not None and not isinstance(image, (PhotoImage, BitmapImage)):
+            raise TclError("image must be a PhotoImage or BitmapImage")
         self._options["image"] = image
         self._image = image
-        self._relayout()
+        self._wx.SetImageBitmap(image.scaled_bitmap(1.0) if image is not None else None)
+        self._refresh_label_size()
 
     def _set_compound(self, value) -> None:
         if value not in ("none", "left", "right", "top", "bottom", "center"):
             raise TclError(f"bad compound {value!r}")
         self._options["compound"] = value
+        self._wx.SetCompound(value)
+        self._refresh_label_size()
 
     def _set_wraplength(self, value) -> None:
         self._options["wraplength"] = int(value)
-        self._wx.Wrap(_dip(self._wx, int(value)))
-        self._relayout()
+        self._wx.SetWrap(_dip(self._wx, int(value)))
+        self._refresh_label_size()
 
     def _set_justify(self, value) -> None:
         value = str(value).lower()
         if value not in ("left", "center", "right"):
             raise TclError(f"bad justify {value!r}")
         self._options["justify"] = value
-        style = self._wx.GetWindowStyle()
-        style &= ~(wx.ALIGN_LEFT | wx.ALIGN_RIGHT | wx.ALIGN_CENTER_HORIZONTAL)
-        style |= {"left": wx.ALIGN_LEFT, "center": wx.ALIGN_CENTER_HORIZONTAL,
-                  "right": wx.ALIGN_RIGHT}[value]
-        self._wx.SetWindowStyle(style)
-        self._relayout()
+        self._wx.SetJustify({"left": wx.ALIGN_LEFT, "center": wx.ALIGN_CENTER_HORIZONTAL,
+                             "right": wx.ALIGN_RIGHT}[value])
+        self._refresh_label_size()
 
     def _set_width(self, value) -> None:
         self._options["width"] = int(value)
@@ -244,9 +410,13 @@ class Label(BaseWidget):
 
     def _set_anchor(self, value) -> None:
         from framework.common import anchor_semantics
-        anchor_semantics(str(value).lower())
-        self._options["anchor"] = str(value).lower()
-        self._set_justify("center")
+        value = str(value).lower()
+        anchor_semantics(value)
+        self._options["anchor"] = value
+        self._wx.SetVerticalAlign(
+            wx.ALIGN_TOP if "n" in value else
+            wx.ALIGN_BOTTOM if "s" in value else wx.ALIGN_CENTER_VERTICAL)
+        self._relayout()
 
     def _apply_char_size(self) -> None:
         width = self._options.get("width")
@@ -434,6 +604,33 @@ class Entry(BaseWidget):
         if index == "end":
             return len(self._wx.GetValue())
         return int(index)
+
+    def selection_present(self) -> bool:
+        return bool(self._wx.HasSelection())
+
+    def xview(self, args=None, *extra):
+        if args is None or (isinstance(args, str) and args == ""):
+            fraction = 0.0
+            try:
+                length = max(1, self._wx.GetLastPosition())
+                pos = self._wx.GetInsertionPoint()
+                fraction = min(1.0, pos / length)
+            except Exception:
+                pass
+            return (fraction, min(1.0, fraction + 0.5))
+        try:
+            if isinstance(args, str):
+                if args == "moveto":
+                    length = max(1, self._wx.GetLastPosition())
+                    self._wx.ShowPosition(int(float(extra[0]) * length))
+                elif args == "scroll":
+                    self._wx.ShowPosition(max(0, self._wx.GetInsertionPoint()
+                                              + int(float(extra[1]))))
+            else:
+                self._wx.ShowPosition(int(args))
+        except Exception:
+            pass
+        return None
 
     def selection_range(self) -> Tuple[int, int]:
         return (self._wx.GetSelection()[0], self._wx.GetSelection()[1])
@@ -1528,6 +1725,9 @@ class Notebook(BaseWidget):
         if state not in ("normal", "disabled", "hidden"):
             raise TclError(f"bad tab state {state!r}")
         self._wx.AddPage(child.wx_window, text, select=False)
+        if not hasattr(self, "_pages"):
+            self._pages = []
+        self._pages.append(child)
         self._tab_options[self._wx.GetPageCount() - 1] = {
             "text": text, "state": state, "padding": kw.get("padding"),
             "image": kw.get("image"),
@@ -1615,6 +1815,9 @@ class Scrollbar(BaseWidget):
         if value is not None and not callable(value):
             raise TclError("command must be callable")
         self._options["command"] = value
+
+    def activate(self, element=None):
+        return None
 
     def _set_orient(self, value) -> None:
         value = str(value).lower()
@@ -2572,14 +2775,51 @@ class Menu(Misc):
         entry = self._entries[int(index)]
         options = dict(cnf or {})
         options.update(kw)
-        if "label" in options and entry.get("wx_item") is not None:
-            entry["wx_item"].SetItemLabel(str(options["label"]))
+        if "label" in options:
+            entry["label"] = str(options["label"])
+            if entry.get("wx_item") is not None:
+                entry["wx_item"].SetItemLabel(str(options["label"]))
+        if "command" in options:
+            if not callable(options["command"]):
+                raise TclError("command must be callable")
+            entry["command"] = options["command"]
+        if "state" in options:
+            state = str(options["state"]).lower()
+            if entry.get("wx_item") is not None:
+                entry["wx_item"].Enable(state != "disabled")
 
-    def index(self, label: str) -> int:
+    entryconfigure = entryconfig
+
+    def entrycget(self, index: int, option: str):
+        if not 0 <= int(index) < len(self._entries):
+            raise TclError(f"bad menu entry index {index!r}")
+        entry = self._entries[int(index)]
+        key = option.lstrip("-")
+        if key not in entry:
+            raise TclError(f"unknown option {option!r} for menu entry")
+        return entry[key]
+
+    def type(self, index: int) -> str:
+        if not 0 <= int(index) < len(self._entries):
+            raise TclError(f"bad menu entry index {index!r}")
+        return self._entries[int(index)]["type"]
+
+    def yposition(self, index: int) -> int:
+        return 0
+
+    def index(self, label_or_index=None):
+        if label_or_index is None:
+            return len(self._entries) - 1 if self._entries else None
+        if isinstance(label_or_index, int) or (
+                isinstance(label_or_index, str) and label_or_index.isdigit()):
+            position = int(label_or_index)
+            if not 0 <= position < len(self._entries):
+                raise TclError(f"bad menu entry index {position!r}")
+            return position
         for position, entry in enumerate(self._entries):
-            if entry.get("label") == label:
+            if entry.get("label") == label_or_index:
                 return position
-        raise TclError(f"no menu entry labelled {label!r}")
+        raise TclError(f"no menu entry labelled {label_or_index!r}")
 
     def delete(self, index1: int, index2: Optional[int] = None) -> None:
         first = int(index1)
@@ -2709,6 +2949,68 @@ class OptionMenu(BaseWidget):
 
 
 Panedwindow = PanedWindow
+
+
+class Sizegrip(BaseWidget):
+    """Bottom-right drag handle that resizes the toplevel window.
+
+    wx has no native sizegrip outside status bars; the grip is painted as
+    diagonal ridges and B1-Motion resizes the nearest toplevel, matching
+    ttk.Sizegrip's behaviour.
+    """
+
+    def __init__(self, master=None, cnf: Optional[dict] = None, **kw):
+        BaseWidget.__init__(self, master)
+        self.configure(cnf, **kw)
+
+    def _create_wx(self) -> None:
+        parent = self._parent_content_window()
+        self._wx = _SizegripWindow(parent)
+
+
+class _SizegripWindow(wx.Panel):
+    def __init__(self, parent):
+        super().__init__(parent, size=(FromDIP(parent, 16), FromDIP(parent, 16)))
+        self.SetCursor(wx.Cursor(wx.CURSOR_SIZENWSE))
+        self._drag_origin = None
+        self.Bind(wx.EVT_PAINT, self._on_paint)
+        self.Bind(wx.EVT_LEFT_DOWN, self._on_press)
+        self.Bind(wx.EVT_MOTION, self._on_motion)
+
+    def _on_paint(self, event) -> None:
+        dc = wx.AutoBufferedPaintDC(self)
+        dc.SetBackground(wx.Brush(self.GetBackgroundColour()))
+        dc.Clear()
+        dc.SetPen(wx.Pen(wx.Colour(128, 128, 128), 1))
+        size = self.GetClientSize()
+        for offset in range(3, max(4, size.width), 4):
+            dc.DrawLine(size.width - offset, size.height,
+                        size.width, size.height - offset)
+
+    def _on_press(self, event) -> None:
+        self._drag_origin = (event.GetPosition().x, event.GetPosition().y)
+        event.Skip()
+
+    def _on_motion(self, event) -> None:
+        if self._drag_origin is None or not event.LeftIsDown():
+            event.Skip()
+            return
+        pos = self._drag_origin
+        screen = self.ClientToScreen(event.GetPosition())
+        origin = self.ClientToScreen(wx.Point(*pos))
+        top = self.GetTopLevelParent()
+        if top is not None and isinstance(top, wx.TopLevelWindow):
+            size = top.GetSize()
+            top.SetSize(wx.Size(max(120, size.width + screen.x - origin.x),
+                                max(80, size.height + screen.y - origin.y)))
+        event.Skip()
+
+
+def FromDIP(window, value: int) -> int:
+    try:
+        return int(window.FromDIP(value))
+    except Exception:
+        return int(value)
 
 
 class DatePicker(BaseWidget):

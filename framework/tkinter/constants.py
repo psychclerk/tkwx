@@ -79,3 +79,25 @@ SOLID = "solid"
 
 # Cursor compatibility: Tk cursor names -> wx cursor identifiers handled by
 # the backend; unknown names produce a CompatibilityWarning.
+
+# Text index marks
+INSERT = "insert"
+CURRENT = "current"
+ANCHOR = "anchor"
+ALL = "all"
+SEL = "sel"
+SEL_FIRST = "sel.first"
+SEL_LAST = "sel.last"
+
+# Text/geometry units
+PIXELS = "pixels"
+LINES = "lines"
+DISPLAYLINES = "displaylines"
+
+# ttk-compatible naming used by some apps
+JOIN_BEVEL = "bevel"
+JOIN_ROUND = "round"
+JOIN_MITER = "miter"
+CAP_BUTT = "butt"
+CAP_PROJECTING = "projecting"
+CAP_ROUND = "round"

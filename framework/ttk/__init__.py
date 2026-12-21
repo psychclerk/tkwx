@@ -25,6 +25,12 @@ from framework.tkinter.widgets import (
     Separator as Separator,
     Treeview as Treeview,
 )
+from framework.tkinter.widgets import (
+    Menubutton as Menubutton,
+    OptionMenu as OptionMenu,
+    Sizegrip as Sizegrip,
+    Spinbox as Spinbox,
+)
 from framework.tkinter.variables import (
     BooleanVar, DoubleVar, IntVar, StringVar, Variable,  # noqa: F401
 )
@@ -69,7 +75,8 @@ class Style:
 
 __all__ = [
     "Button", "Checkbutton", "Combobox", "Entry", "Frame", "Label",
-    "LabelFrame", "Notebook", "Panedwindow", "Progressbar", "Radiobutton",
-    "Scale", "Scrollbar", "Separator", "Treeview", "Style", "TclError",
+    "LabelFrame", "Menubutton", "Notebook", "OptionMenu", "Panedwindow",
+    "Progressbar", "Radiobutton", "Scale", "Scrollbar", "Separator",
+    "Sizegrip", "Spinbox", "Treeview", "Style", "TclError",
     "StringVar", "IntVar", "DoubleVar", "BooleanVar",
 ]

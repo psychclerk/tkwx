@@ -26,6 +26,51 @@ _FORMATS = {
 }
 
 
+class BitmapImage:
+    """Tkinter-compatible XBM bitmap image backed by ``wx.Bitmap``."""
+
+    def __init__(self, file=None, data=None, foreground="#000000",
+                 background="#ffffff"):
+        if file is None and data is None:
+            raise TclError("BitmapImage requires either file= or data=")
+        if file is not None:
+            bitmap = wx.Bitmap(str(file), wx.BITMAP_TYPE_XBM)
+        else:
+            if isinstance(data, str):
+                try:
+                    data = base64.b64decode(data)
+                except Exception as exc:
+                    raise TclError(f"invalid bitmap data: {exc}") from None
+            stream = io.BytesIO(bytes(data))
+            quiet = wx.LogNull()
+            bitmap = wx.Bitmap(stream, wx.BITMAP_TYPE_XBM)
+            del quiet
+        if not bitmap.IsOk():
+            raise TclError("could not decode XBM bitmap data")
+        self._bitmap = wx.Bitmap(bitmap.GetWidth(), bitmap.GetHeight(), 32)
+        memory = wx.MemoryDC(self._bitmap)
+        memory.SetBackground(wx.Brush(_hex_color(background)))
+        memory.Clear()
+        memory.DrawBitmap(bitmap, 0, 0, True)
+        memory.SelectObject(wx.NullBitmap)
+        self._width = bitmap.GetWidth()
+        self._height = bitmap.GetHeight()
+
+    def width(self) -> int:
+        return self._width
+
+    def height(self) -> int:
+        return self._height
+
+
+def _hex_color(color):
+    try:
+        from framework.tkinter.core import _to_wx_color
+        return _to_wx_color(color)
+    except Exception:
+        return wx.Colour(0, 0, 0)
+
+
 class PhotoImage:
     """Tkinter-compatible image object for use with Label/Button ``image=``."""
 

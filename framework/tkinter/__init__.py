@@ -59,6 +59,7 @@ from framework.tkinter.variables import (
     Variable,
 )
 from framework.tkinter.events import Event  # noqa: F401
+from framework.tkinter.fonts import Font, families, nametofont  # noqa: F401
 from framework.tkinter.images import PhotoImage  # noqa: F401
 
 from framework.tkinter.dialogs import (  # noqa: E402,F401
@@ -73,9 +74,13 @@ __all__ = [
     "TclError", "Tk", "Toplevel", "mainloop", "Frame", "Label", "Button",
     "Entry", "Text", "Checkbutton", "Radiobutton", "Listbox", "Combobox",
     "Spinbox", "Scale", "Progressbar", "Separator", "LabelFrame", "Canvas",
-    "DatePicker", "TimePicker",
+    "DatePicker", "TimePicker", "Font", "nametofont", "families",
     "Scrollbar", "PanedWindow", "Notebook", "Treeview", "ListView",
     "Message", "Menu", "Menubutton", "OptionMenu", "PhotoImage",
     "StringVar", "IntVar", "DoubleVar", "BooleanVar", "Event", "messagebox",
     "filedialog", "colorchooser", "Misc", "BaseWidget",
 ]
+
+
+from framework.tkinter import fonts  # noqa: E402  (tkinter.font lives here)
+font = fonts
