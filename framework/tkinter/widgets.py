@@ -239,11 +239,11 @@ class _LabelWindow(wx.Panel):
         if self._bitmap is not None and self._compound == "none":
             return wx.Size(max(1, img_w), max(1, img_h))
         if self._compound in ("left", "right"):
-            best = wx.Size(img_w + text_w + 4, max(img_h, text_h))
+            best = wx.Size(img_w + text_w + 8, max(img_h, text_h))
         elif self._compound in ("top", "bottom"):
-            best = wx.Size(max(img_w, text_w), img_h + text_h + 2)
+            best = wx.Size(max(img_w, text_w), img_h + text_h + 4)
         else:
-            best = wx.Size(max(text_w, img_w), max(text_h, img_h))
+            best = wx.Size(max(text_w, img_w) + 8, max(text_h, img_h))
         return wx.Size(max(best.width, 1), max(best.height, 1))
 
     def _wrapped_lines(self, dc, limit=None) -> list:
