@@ -2037,6 +2037,11 @@ class Treeview(BaseWidget):
         self._root_created = False
         self._build_columns()
         refresh_bindings(self)
+        manager = getattr(self, "_managed_by", None)
+        if manager is not None:
+            manager.apply()
+        else:
+            self._relayout()
 
     def _build_columns(self) -> None:
         import wx.dataview
