@@ -9,8 +9,13 @@ The database is created next to this script (contacts.db) on first run.
 
 import os
 import sqlite3
-import tkinter as tk
-from tkinter import messagebox, ttk
+
+import framework
+
+framework.activate()
+
+import tkinter as tk  # noqa: E402  (shadow import set up by activate())
+from tkinter import messagebox, ttk  # noqa: E402
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "contacts.db")
 
