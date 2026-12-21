@@ -229,6 +229,10 @@ class Misc:
             merged[key] = value
         if cnf is None and not kw:
             return self._config_description()
+        if getattr(self, "_wx", None) is None:
+            raise TclError(
+                f"can't configure {type(self).__name__}: widget has been destroyed"
+            )
         for name, value in merged.items():
             handler = self._option_handler(name)
             if handler is None:

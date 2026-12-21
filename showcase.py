@@ -96,6 +96,8 @@ class Showcase:
     def tick_clock(self) -> None:
         import time
 
+        if not self.clock.winfo_exists():
+            return
         self.clock.configure(text=time.strftime("%H:%M:%S"))
         self.root.after(1000, self.tick_clock)
 
