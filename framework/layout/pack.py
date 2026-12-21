@@ -192,7 +192,9 @@ class PackManager:
                     row.AddStretchSpacer()
                     for entry in rights:
                         _add_to(row, entry, axis="horizontal")
-                sizer.Add(row, 0, wx.EXPAND)
+                row_members = lefts + rights
+                row_proportion = 1 if any(it.options["expand"] for it in row_members) else 0
+                sizer.Add(row, row_proportion, wx.EXPAND)
             else:
                 _add_to(sizer, active[index], axis="vertical")
                 index += 1
