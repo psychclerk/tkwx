@@ -87,6 +87,7 @@ class Showcase:
 
     def build_statusbar(self) -> None:
         self.statusbar = tk.StatusBar(self.root)
+        self.statusbar.pack(side="bottom", fill="x")
         self.statusbar.fields(2)
         self.statusbar.widths((-3, -1))
         self.statusbar.set("Ready - right-click anywhere for the context menu")
