@@ -86,7 +86,7 @@ class WxFrame(wx.Frame):
     def apply_geometry(self, spec: str) -> None:
         g: Geometry = parse_geometry(spec)
         if g.width is not None and g.height is not None:
-            size = self.FromDIP(wx.Size(g.width, g.height))
+            size = wx.Size(g.width, g.height)
             self.SetSize(size)
         if g.x is not None and g.y is not None:
             rect = wx.GetClientDisplayRect()
@@ -107,14 +107,14 @@ class WxFrame(wx.Frame):
         if self._min_px is None:
             self.SetMinSize(wx.DefaultSize)
         else:
-            self.SetMinSize(self.FromDIP(wx.Size(*self._min_px)))
+            self.SetMinSize(wx.Size(*self._min_px))
 
     def set_maxsize(self, w: Optional[int], h: Optional[int]) -> None:
         self._max_px = (w, h) if w is not None and h is not None else None
         if self._max_px is None:
             self.SetMaxSize(wx.DefaultSize)
         else:
-            self.SetMaxSize(self.FromDIP(wx.Size(*self._max_px)))
+            self.SetMaxSize(wx.Size(*self._max_px))
 
     def set_resizable(self, horizontal: bool, vertical: bool) -> None:
         self._resizable_horiz = horizontal

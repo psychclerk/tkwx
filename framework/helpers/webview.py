@@ -20,8 +20,14 @@ from typing import Any, Callable, Optional
 import wx
 import wx.html2
 
-from framework.common import TclError
+import warnings
+
+from framework.common import CompatibilityWarning, TclError
 from framework.tkinter.core import BaseWidget
+
+
+def _warn(message: str) -> None:
+    warnings.warn(message, CompatibilityWarning, stacklevel=3)
 
 
 class WebView(BaseWidget):
@@ -86,7 +92,12 @@ class WebView(BaseWidget):
     def execute_script(self, script: str) -> Any:
         if not isinstance(script, str):
             raise TclError("execute_script requires a string")
-        self._wx.RunScript(script)
+        result = self._wx.RunScript(script)
+        if isinstance(result, tuple):
+            succeeded, output = (tuple(result) + (None,))[:2]
+            if not succeeded:
+                _warn(f"execute_script failed: {output!r}")
+            return output
         return None
 
     def is_busy(self) -> bool:

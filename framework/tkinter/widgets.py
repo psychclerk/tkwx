@@ -891,12 +891,19 @@ class Listbox(BaseWidget):
     """``wx.ListBox``."""
 
     def __init__(self, master=None, cnf: Optional[dict] = None, **kw):
+        merged = dict(cnf or {})
+        merged.update(kw)
+        self._selectmode_at_creation = str(merged.get("selectmode", "single")).lower()
         BaseWidget.__init__(self, master)
         self.configure(cnf, **kw)
 
     def _create_wx(self) -> None:
         parent = self._parent_content_window()
-        self._wx = wx.ListBox(parent, choices=[])
+        style = {"single": wx.LB_SINGLE, "browse": wx.LB_SINGLE,
+                 "multiple": wx.LB_MULTIPLE,
+                 "extended": wx.LB_EXTENDED}.get(self._selectmode_at_creation,
+                                                 wx.LB_SINGLE)
+        self._wx = wx.ListBox(parent, choices=[], style=style)
         self._wx.Bind(wx.EVT_LISTBOX, self._on_select)
 
     def _on_select(self, event) -> None:
@@ -913,7 +920,10 @@ class Listbox(BaseWidget):
     # -- Tk API ---------------------------------------------------------------
 
     def curselection(self) -> Tuple[int, ...]:
-        return tuple(self._wx.GetSelections())
+        if self._wx.HasMultipleSelection():
+            return tuple(self._wx.GetSelections())
+        selection = self._wx.GetSelection()
+        return () if selection == wx.NOT_FOUND else (selection,)
 
     def get(self, first: int, last=None):
         items = self._wx.GetItems()
@@ -981,11 +991,12 @@ class Listbox(BaseWidget):
         if value not in ("single", "browse", "multiple", "extended"):
             raise TclError(f"bad selectmode {value!r}")
         self._options["selectmode"] = value
-        style = self._wx.GetWindowStyle()
-        style &= ~(wx.LB_SINGLE | wx.LB_MULTIPLE | wx.LB_EXTENDED)
-        style |= {"single": wx.LB_SINGLE, "browse": wx.LB_SINGLE,
-                  "multiple": wx.LB_MULTIPLE, "extended": wx.LB_EXTENDED}[value]
-        self._wx.SetWindowStyle(style)
+        if value == getattr(self, "_selectmode_at_creation", "single"):
+            return
+        self._selectmode_at_creation = value
+        if getattr(self, "_wx", None) is not None:
+            _warn("selectmode is applied only at widget creation on this "
+                  "platform; recreate the Listbox to change it")
 
     def _set_listvariable(self, var) -> None:
         from framework.tkinter.variables import Variable
