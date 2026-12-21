@@ -83,25 +83,27 @@ class ContactsApp(tk.Tk):
     def build_editor(self) -> None:
         editor = tk.LabelFrame(self, text="Contact details")
         editor.pack(fill="x", padx=10, pady=4)
+        editor.columnconfigure(1, weight=1)
+        editor.columnconfigure(3, weight=1)
 
         tk.Label(editor, text="Name:").grid(row=0, column=0, sticky="w", padx=6, pady=4)
-        self.name_entry = tk.Entry(editor, width=32)
-        self.name_entry.grid(row=0, column=1, sticky="w", padx=6, pady=4)
+        self.name_entry = tk.Entry(editor)
+        self.name_entry.grid(row=0, column=1, sticky="ew", padx=(6, 12), pady=4)
 
         tk.Label(editor, text="Email:").grid(row=0, column=2, sticky="w", padx=6)
-        self.email_entry = tk.Entry(editor, width=32)
-        self.email_entry.grid(row=0, column=3, sticky="w", padx=6, pady=4)
+        self.email_entry = tk.Entry(editor)
+        self.email_entry.grid(row=0, column=3, sticky="ew", padx=(6, 12), pady=4)
 
         tk.Label(editor, text="Phone:").grid(row=1, column=0, sticky="w", padx=6, pady=4)
-        self.phone_entry = tk.Entry(editor, width=32)
-        self.phone_entry.grid(row=1, column=1, sticky="w", padx=6, pady=4)
+        self.phone_entry = tk.Entry(editor)
+        self.phone_entry.grid(row=1, column=1, sticky="ew", padx=(6, 12), pady=4)
 
         tk.Label(editor, text="Notes:").grid(row=1, column=2, sticky="w", padx=6)
-        self.notes_entry = tk.Entry(editor, width=32)
-        self.notes_entry.grid(row=1, column=3, sticky="w", padx=6, pady=4)
+        self.notes_entry = tk.Entry(editor)
+        self.notes_entry.grid(row=1, column=3, sticky="ew", padx=(6, 12), pady=4)
 
-        tk.Button(editor, text="Save", command=self.on_save).grid(
-            row=0, column=4, rowspan=2, padx=10)
+        tk.Button(editor, text="Save", width=8, command=self.on_save).grid(
+            row=0, column=4, rowspan=2, padx=(4, 10), pady=4)
 
     def build_statusbar(self) -> None:
         self.statusbar = tk.StatusBar(self)
