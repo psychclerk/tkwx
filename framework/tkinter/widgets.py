@@ -1586,7 +1586,10 @@ class Combobox(BaseWidget):
     def get(self) -> str:
         return self._wx.GetValue()
 
-    def current(self) -> int:
+    def current(self, index=None) -> int:
+        if index is not None:
+            self._wx.SetSelection(int(index))
+            return int(index)
         selection = self._wx.GetSelection()
         if selection >= 0:
             return selection
