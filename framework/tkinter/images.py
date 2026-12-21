@@ -55,7 +55,9 @@ class PhotoImage:
     # -- loading -------------------------------------------------------------
 
     def _load_file(self, file, format: Optional[str]) -> None:
+        quiet = wx.LogNull()
         image = wx.Image(file)
+        del quiet
         if not image.IsOk():
             raise TclError(f"could not open image file {file!r}")
         self._image = image
@@ -70,7 +72,9 @@ class PhotoImage:
         else:
             raw = bytes(data)
         stream = io.BytesIO(raw)
+        quiet = wx.LogNull()
         image = wx.Image(stream)
+        del quiet
         if not image.IsOk():
             raise TclError("could not decode image data")
         self._image = image

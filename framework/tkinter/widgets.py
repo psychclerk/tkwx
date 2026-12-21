@@ -919,8 +919,12 @@ class Listbox(BaseWidget):
 
     # -- Tk API ---------------------------------------------------------------
 
+    def _has_multiple_selection(self) -> bool:
+        style = self._wx.GetWindowStyle()
+        return bool(style & (wx.LB_MULTIPLE | wx.LB_EXTENDED))
+
     def curselection(self) -> Tuple[int, ...]:
-        if self._wx.HasMultipleSelection():
+        if self._has_multiple_selection():
             return tuple(self._wx.GetSelections())
         selection = self._wx.GetSelection()
         return () if selection == wx.NOT_FOUND else (selection,)

@@ -92,7 +92,9 @@ class WebView(BaseWidget):
     def execute_script(self, script: str) -> Any:
         if not isinstance(script, str):
             raise TclError("execute_script requires a string")
+        quiet = wx.LogNull()
         result = self._wx.RunScript(script)
+        del quiet
         if isinstance(result, tuple):
             succeeded, output = (tuple(result) + (None,))[:2]
             if not succeeded:
