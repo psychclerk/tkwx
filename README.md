@@ -109,10 +109,30 @@ monkey-patched, and no Tcl/Tk code runs.
   wx.GraphicsContext), Scrollbar, PanedWindow (two panes), Notebook,
   Treeview (tree and columns modes), ListView (report wx.ListCtrl), Menu
   (menubar, cascades, commands, check/radio items), Menubutton,
-  OptionMenu, Frame.
+  OptionMenu, Frame — plus tkwx extensions: DatePicker (ISO dates,
+  ``textvariable``, ``<<DateChanged>>``) and TimePicker ("HH:MM[:SS]",
+  ``textvariable``, ``<<TimeChanged>>``).
 - **ttk**: Frame, Label, Button, Entry, Combobox, Treeview, Notebook,
   Progressbar, Scrollbar, Checkbutton, Radiobutton, Separator, LabelFrame,
-  Panedwindow, Scale — sharing the native wx implementations.
+  Panedwindow, Scale, Menubutton, OptionMenu, Spinbox, Sizegrip — sharing
+  the native wx implementations.
+- **Compatibility modules**: `tkinter.font` (Font, families, nametofont),
+  `tkinter.scrolledtext` (ScrolledText), `tkinter.simpledialog`
+  (askstring/askinteger/askfloat), `tkinter.fontchooser` (askfont returns a
+  Tk font string), `tkinter.commondialog`/`tkinter.dialog`, and
+  `tkinter.dnd` (dnd_accept/enter/motion/leave/commit protocol).
+- **Text extras**: `search` (incl. -regexp/-nocase/-stopindex), text tags
+  (`tag_add/config/cget/bind/delete`, styled via wx.TextAttr),
+  `edit_undo`/`edit_redo`, `compare`, `count`, `yview_moveto/scroll`.
+- **Treeview extras**: `identify`/`identify_region`/`identify_column`,
+  `set(item, column)`, `move` (subtree-preserving), `next`/`prev`/`children`,
+  `open_`/`close`, `tag_configure` (item colours), `bbox`.
+- **Canvas extras**: `create_image`/`create_bitmap`, `tag_raise`/`tag_lower`,
+  `find_closest`/`find_overlapping`/`find_above`/`find_below`, `xview`/
+  `yview` scrolling, `scan_mark`/`scan_dragto`, `scale`.
+- **Window extras**: `bell`, clipboard (`clipboard_append`/`clear`/`get`),
+  `option_add`/`option_get`, `report_callback_exception`, `tk_strictMotif`,
+  `winfo_containing`/`winfo_pointerxy`, focus management.
 - **Layout**: `pack()` (side, fill, expand, padx, pady, ipadx, ipady,
   anchor, before, after, in_), `grid()` (row, column, rowspan, columnspan,
   padx, pady, ipadx, ipady, sticky, row/columnconfigure, grid_remove,
@@ -128,6 +148,7 @@ monkey-patched, and no Tcl/Tk code runs.
   `MouseWheel`, key press/release with keysyms (`<Return>`, `<Key-a>`,
   `<Shift-KeyPress-Return>`, ...) and virtual events (`<<ComboboxSelected>>`,
   `<<NotebookTabChanged>>`, `<<TreeviewSelect>>`, `<<ListboxSelect>>`,
+  `<<DateChanged>>`, `<<TimeChanged>>`,
   `<<Modified>>`, ...). A `command=` callback convention is preserved.
   Returning `"break"` from a handler stops later handlers.
 - **Dialogs**: `messagebox` (showinfo, showwarning, showerror, askyesno,
