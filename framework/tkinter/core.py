@@ -151,16 +151,23 @@ class Misc:
 
     def winfo_containing(self, x=None, y=None) -> Optional["BaseWidget"]:
         if x is None or y is None:
-            position = wx.GetMousePosition()
+            found = wx.FindWindowAtPointer()
+            if isinstance(found, tuple):
+                found = found[0]
         else:
-            position = wx.Point(int(x), int(y))
-        found = wx.FindWindowAtPointer(position)
+            point = wx.Point(int(x), int(y))
+            found = None
+            for top in wx.GetTopLevelWindows():
+                if top.GetScreenRect().Contains(point):
+                    found = _deepest_child_at(top, point)
+                    break
         while found is not None:
             widget = _WX_WIDGET_REGISTRY.get(id(found))
             if widget is not None:
                 return widget
             found = found.GetParent()
         return None
+
 
     def focus_set(self) -> None:
         window = getattr(self, "_wx", None)
@@ -954,3 +961,15 @@ def _get_default_root() -> Tk:
 def mainloop(n: int = 0) -> None:
     """Module-level mainloop using the default root, as in Tkinter."""
     _get_default_root().mainloop(n)
+
+
+def _deepest_child_at(window, point) -> "wx.Window":
+    """Deepest wx window under a screen point within a top-level's tree."""
+    result = window
+    stack = list(window.GetChildren())
+    while stack:
+        child = stack.pop()
+        if child.GetScreenRect().Contains(point):
+            result = child
+            stack.extend(child.GetChildren())
+    return result

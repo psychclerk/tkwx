@@ -16,6 +16,8 @@ from framework.tkinter.constants import (  # noqa: F401
     VERTICAL, YES,
 )
 from framework.tkinter.core import (
+    Tcl,
+    Widget,
     BaseWidget,
     Misc,
     Tk,

@@ -9,13 +9,15 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import re
+
 import wx
 
 from framework.backend.application import get_application
 from framework.backend.layout import pad_border_flags, pad_total
 from framework.backend.timers import after as _after
 from framework.backend.timers import after_cancel as _after_cancel
-from framework.common import TclError, validate_relief
+from framework.common import TclError, parse_event_sequence, validate_relief
 from framework.tkinter.constants import (
     BOTH, BOTTOM, DISABLED, HORIZONTAL, LEFT, NORMAL, RIGHT, TOP, VERTICAL,
 )
@@ -722,6 +724,8 @@ class Text(BaseWidget):
 
     def __init__(self, master=None, cnf: Optional[dict] = None, **kw):
         BaseWidget.__init__(self, master)
+        self._tags = {}
+        self._marks = {}
         self.configure(cnf, **kw)
 
     def _create_wx(self) -> None:
@@ -800,6 +804,9 @@ class Text(BaseWidget):
 
     def index(self, index: str) -> str:
         pos, _ = self._resolve_index(index)
+        return self._pos_to_index(pos)
+
+    def _pos_to_index(self, pos: int) -> str:
         value = self._wx.GetValue()[:pos]
         line = value.count("\n")
         col = pos - (value.rfind("\n") + 1)
@@ -811,13 +818,246 @@ class Text(BaseWidget):
 
     def yview(self, *args):
         if not args:
-            return (0.0, 1.0)
+            return self._yview_fraction()
         if args[0] == "moveto":
             fraction = float(args[1])
             lines = self._wx.GetNumberOfLines()
-            self._wx.ScrollLines(int(fraction * lines))
+            self._wx.ScrollLines(int(fraction * lines) - self._wx.GetScrollPos(wx.VERTICAL))
+            return None
+        if args[0] == "scroll":
+            units = int(args[2])
+            direction = 1 if args[1] in (1, "1") else -1
+            if str(args[1]) in ("units", "-1", "1"):
+                self._wx.ScrollLines(direction * units)
+            else:
+                self._wx.ScrollPages(direction * units)
             return None
         return None
+
+    def _yview_fraction(self):
+        ctrl = self._wx
+        lines = ctrl.GetNumberOfLines()
+        pos = ctrl.GetScrollPos(wx.VERTICAL)
+        page = max(1, min(ctrl.GetScrollThumb(wx.VERTICAL) or 1, max(1, lines)))
+        low = min(1.0, pos / max(1, lines - 1)) if lines > 1 else 0.0
+        high = min(1.0, (pos + page) / max(1, lines)) if lines else 1.0
+        return (low, high)
+
+    def yview_pickplace(self, index: str) -> None:
+        self.see(index)
+
+    def xview(self, *args):
+        if not args:
+            return (0.0, 1.0)
+        return None
+
+    def compare(self, index1: str, op: str, index2: str) -> bool:
+        left, _ = self._resolve_index(index1)
+        right, _ = self._resolve_index(index2)
+        operations = {
+            "<": left < right, "<=": left <= right, "==": left == right,
+            ">=": left >= right, ">": left > right, "!=": left != right,
+        }
+        if op not in operations:
+            raise TclError(f"bad comparison operator {op!r}")
+        return operations[op]
+
+    def count(self, index1: str, index2: str, *args) -> int:
+        start, _ = self._resolve_index(index1)
+        end, _ = self._resolve_index(index2)
+        return max(0, end - start)
+
+    def dlineinfo(self, index: str) -> None:
+        return None
+
+    def edit_undo(self) -> None:
+        if getattr(self._wx, "CanUndo", None) and self._wx.CanUndo():
+            self._wx.Undo()
+
+    def edit_redo(self) -> None:
+        if getattr(self._wx, "CanRedo", None) and self._wx.CanRedo():
+            self._wx.Redo()
+
+    def edit_reset(self) -> None:
+        pass
+
+    def edit_modified(self, flag=None):
+        if flag is None:
+            return self._wx.IsModified()
+        if flag:
+            self._wx.MarkDirty()
+        else:
+            self._wx.DiscardEdits()
+        return None
+
+    # -- text tags ---------------------------------------------------------------
+
+    def tag_add(self, name: str, index1: str, index2: Optional[str] = None) -> None:
+        start, _ = self._resolve_index(index1)
+        if index2 is None:
+            end = start + 1
+        else:
+            end, _ = self._resolve_index(index2)
+        tag = self._tags.setdefault(str(name), {"ranges": [], "options": {}})
+        tag["ranges"].append((start, end))
+        self._apply_tag(tag, start, end)
+
+    def tag_delete(self, *names) -> None:
+        for name in names:
+            tag = self._tags.pop(str(name), None)
+            if tag is not None:
+                for start, end in tag["ranges"]:
+                    self._apply_tag(wx.TextAttr(), start, end)
+
+    def tag_names(self) -> tuple:
+        return tuple(self._tags)
+
+    def tag_config(self, name: str, cnf: Optional[dict] = None, **kw) -> None:
+        tag = self._tags.setdefault(str(name), {"ranges": [], "options": {}})
+        tag["options"].update(dict(cnf or {}))
+        tag["options"].update(kw)
+        for start, end in tag["ranges"]:
+            self._apply_tag(tag, start, end)
+
+    tag_configure = tag_config
+
+    def tag_cget(self, name: str, option: str):
+        tag = self._tags.get(str(name))
+        if tag is None:
+            raise TclError(f"unknown tag {name!r}")
+        key = option.lstrip("-")
+        if key not in tag["options"]:
+            raise TclError(f"unknown option {option!r} for tag {name!r}")
+        return tag["options"][key]
+
+    def tag_bind(self, name: str, sequence: str, func, add: str = "+") -> None:
+        tag = self._tags.setdefault(str(name), {"ranges": [], "options": {},
+                                                "bindings": {}})
+        bindings = tag.setdefault("bindings", {})
+        handlers = bindings.setdefault(sequence, [])
+        if add != "+" or not handlers:
+            handlers.clear()
+        handlers.append(func)
+        if not hasattr(self, "_tag_click_bound"):
+            self._tag_click_bound = True
+            self._wx.Bind(wx.EVT_LEFT_DOWN, self._on_tag_click)
+
+    def tag_unbind(self, name: str, sequence: str, funcid=None) -> None:
+        tag = self._tags.get(str(name))
+        if tag is not None:
+            tag.get("bindings", {}).pop(sequence, None)
+
+    def _on_tag_click(self, event) -> None:
+        position = self._wx.PositionToXY(self._wx.HitTestPos(event.GetPosition())[0])
+        if position is None:
+            event.Skip()
+            return
+        click_index = self._resolve_index(f"{position[1] + 1}.{position[0]}")[0]
+        for tag in self._tags.values():
+            bindings = tag.get("bindings", {})
+            for sequence, handlers in list(bindings.items()):
+                if any(start <= click_index < end for start, end in tag["ranges"]):
+                    spec = parse_event_sequence(sequence)
+                    from framework.tkinter.events import Event
+                    tk_event = Event(widget=self, type="ButtonPress", x=event.GetPosition().x,
+                                     y=event.GetPosition().y, num=1)
+                    for handler in list(handlers):
+                        handler(tk_event)
+        event.Skip()
+
+    def _apply_tag(self, tag, start: int, end: int) -> None:
+        if end <= start:
+            return
+        options = tag.get("options", {})
+        attr = wx.TextAttr()
+        if "foreground" in options or "fg" in options:
+            try:
+                from framework.tkinter.core import _to_wx_color
+                attr.SetTextColour(_to_wx_color(options.get("foreground", options.get("fg"))))
+            except TclError:
+                pass
+        if "background" in options or "bg" in options:
+            try:
+                from framework.tkinter.core import _to_wx_color
+                attr.setBackgroundColour = attr.SetBackgroundColour
+                attr.SetBackgroundColour(_to_wx_color(options.get("background", options.get("bg"))))
+            except TclError:
+                pass
+        font_spec = options.get("font")
+        if font_spec is not None:
+            from framework.tkinter.fonts import to_wx_font
+            attr.SetFont(to_wx_font(font_spec))
+        else:
+            font = self._wx.GetFont()
+            changed = False
+            if options.get("weight") == "bold" or "bold" in str(options.get("font", "")):
+                font.SetWeight(wx.FONTWEIGHT_BOLD)
+                changed = True
+            if options.get("slant") in ("italic", "oblique"):
+                font.SetStyle(wx.FONTSTYLE_ITALIC)
+                changed = True
+            if options.get("underline") in (True, 1):
+                font.SetUnderlined(True)
+                changed = True
+            if changed:
+                attr.SetFont(font)
+        self._wx.SetStyle(start, end, attr)
+
+    # -- text search ---------------------------------------------------------------
+
+    def search(self, pattern, index: str = "1.0", stopindex=None,
+               forwards=True, backwards=False, exact=True, regexp=False,
+               nocase=False, count=None, *args):
+        value = self._wx.GetValue()
+        start, _ = self._resolve_index(index)
+        limit = len(value)
+        if stopindex is not None:
+            limit, _ = self._resolve_index(stopindex)
+        if backwards:
+            scan_range = range(min(start, limit) - 1, -1, -1)
+        else:
+            scan_range = range(start, limit)
+        if regexp:
+            flags = re.IGNORECASE if nocase else 0
+            try:
+                matcher = re.compile(str(pattern), flags)
+            except re.error as exc:
+                raise TclError(f"bad search pattern {pattern!r}: {exc}") from None
+            for pos in scan_range:
+                match = matcher.match(value, pos)
+                if match is not None:
+                    if count is not None and hasattr(count, "set"):
+                        count.set(match.end() - match.start())
+                    return self._pos_to_index(pos)
+            return ""
+        haystack = value.lower() if nocase else value
+        needle = str(pattern).lower() if nocase else str(pattern)
+        if not needle:
+            return ""
+        if backwards:
+            position = haystack.rfind(needle, 0, min(start, limit))
+        else:
+            position = haystack.find(needle, start, limit)
+        if position < 0:
+            return ""
+        if count is not None and hasattr(count, "set"):
+            count.set(len(needle))
+        return self._pos_to_index(position)
+
+    def mark_unset(self, mark: str) -> None:
+        if mark != "insert":
+            self._marks.pop(str(mark), None)
+
+    def mark_names(self) -> tuple:
+        return tuple(self._marks) + ("insert",)
+
+    def image_create(self, index: str, **kw):
+        raise TclError("Text.image_create is not supported (wx.TextCtrl cannot "
+                       "embed images); use Canvas or a WebView instead")
+
+    def window_create(self, index: str, **kw):
+        raise TclError("Text.window_create is not supported (wx.TextCtrl cannot "
+                       "embed widgets); use a two-frame layout instead")
 
     # -- options --------------------------------------------------------------
 
@@ -1937,6 +2177,10 @@ class Canvas(_PanelBorderMixin, BaseWidget):
         self._item_tags: Dict[int, List[str]] = {}
         self._tag_bindings: Dict[str, Dict[str, Callable]] = {}
         self._next_item_id = 1
+        self._scroll_x = 0
+        self._scroll_y = 0
+        self._scroll_bounds = (0, 0, 0, 0)
+        self._scan_origin = None
         self.configure(cnf, **kw)
 
     def _create_wx(self) -> None:
@@ -1964,6 +2208,7 @@ class Canvas(_PanelBorderMixin, BaseWidget):
     def _on_paint(self, event) -> None:
         dc = wx.PaintDC(self._wx)
         gc = wx.GraphicsContext.Create(dc)
+        gc.Translate(-self._scroll_x, -self._scroll_y)
         gc.SetBrush(wx.Brush(self._wx.GetBackgroundColour()))
         size = self._wx.GetClientSize()
         gc.DrawRectangle(0, 0, size.width, size.height)
@@ -2017,6 +2262,25 @@ class Canvas(_PanelBorderMixin, BaseWidget):
                 elif style == "chord":
                     points = [*points, points[0]]
                 gc.DrawLines(points)
+        elif kind == "image":
+            image = o.get("_image")
+            if image is not None:
+                bitmap = image.scaled_bitmap(1.0)
+                img_w, img_h = bitmap.GetWidth(), bitmap.GetHeight()
+                anchor = str(o.get("anchor", "nw"))
+                if "e" in anchor:
+                    draw_x = x1 - img_w
+                elif "w" in anchor:
+                    draw_x = x1
+                else:
+                    draw_x = x1 - img_w // 2
+                if "s" in anchor:
+                    draw_y = y1 - img_h
+                elif "n" in anchor:
+                    draw_y = y1
+                else:
+                    draw_y = y1 - img_h // 2
+                gc.DrawBitmap(bitmap, draw_x, draw_y, img_w, img_h)
         elif kind == "text":
             font = to_wx_font(o.get("font", ("TkDefaultFont", 10)))
             gc.SetFont(font, fill or wx.BLACK)
@@ -2069,6 +2333,23 @@ class Canvas(_PanelBorderMixin, BaseWidget):
 
     def create_text(self, x, y, **kw) -> int:
         return self._add_item("text", (x, y, x, y), dict(kw))
+
+    def create_image(self, x, y, **kw) -> int:
+        image = kw.get("image")
+        if image is None:
+            raise TclError("create_image requires image=")
+        if not isinstance(image, (PhotoImage, BitmapImage)):
+            raise TclError("create_image image= must be a PhotoImage or BitmapImage")
+        return self._add_item("image", (x, y, x, y), dict(kw, _image=image))
+
+    def create_bitmap(self, x, y, **kw) -> int:
+        bitmap = kw.get("bitmap")
+        if bitmap is None:
+            raise TclError("create_bitmap requires bitmap=")
+        if not isinstance(bitmap, BitmapImage):
+            raise TclError("create_bitmap bitmap= must be a BitmapImage")
+        return self._add_item("image", (x, y, x, y), dict(kw, _image=bitmap,
+                                                          _foreground=kw.get("foreground", "#000000")))
 
     def create_window(self, x, y, **kw) -> int:
         window = kw.get("window")
@@ -2138,6 +2419,14 @@ class Canvas(_PanelBorderMixin, BaseWidget):
 
     def _make_tag_dispatcher(self, tag: str) -> Callable:
         def dispatch(event):
+            event.x = getattr(event, "x", 0) + self._scroll_x
+            event.y = getattr(event, "y", 0) + self._scroll_y
+            try:
+                origin = self._wx.CalcUnscrolledPosition(0, 0)
+                event.x_root = getattr(event, "x_root", 0) + origin.x
+                event.y_root = getattr(event, "y_root", 0) + origin.y
+            except Exception:
+                pass
             bindings = self._tag_bindings.get(tag, {})
             sequence = f"<{event.type}>"
             func = bindings.get(sequence)
@@ -2151,6 +2440,159 @@ class Canvas(_PanelBorderMixin, BaseWidget):
             return tuple(it["id"] for it in self._items)
         return tuple(sorted(self._resolve_ids(tag)))
 
+    def find_closest(self, x: int, y: int, halo=None, start=None) -> Tuple[int, ...]:
+        best_id, best_distance = None, None
+        for item in self._items:
+            distance = self._distance_to_item(item, x, y)
+            if best_distance is None or distance < best_distance:
+                best_id, best_distance = item["id"], distance
+        if best_id is None:
+            return ()
+        halo_px = float(halo) if halo is not None else 0.0
+        if best_distance <= max(halo_px, 8.0) or best_distance is not None:
+            return (best_id,)
+        return ()
+
+    def _distance_to_item(self, item, x: float, y: float) -> float:
+        coords = item["coords"]
+        if item["kind"] == "polygon" and "points" in item:
+            points = item["points"]
+            xs = [p[0] for p in points] or [0]
+            ys = [p[1] for p in points] or [0]
+            coords = (min(xs), min(ys), max(xs), max(ys))
+        x1, y1, x2, y2 = coords
+        dx = max(min(x1, x2) - x, 0, x - max(x1, x2))
+        dy = max(min(y1, y2) - y, 0, y - max(y1, y2))
+        return (dx * dx + dy * dy) ** 0.5
+
+    def find_overlapping(self, x1, y1, x2, y2) -> Tuple[int, ...]:
+        left, right = min(x1, x2), max(x1, x2)
+        top, bottom = min(y1, y2), max(y1, y2)
+        hits = []
+        for item in self._items:
+            coords = item["coords"]
+            if item["kind"] == "polygon" and "points" in item:
+                points = item["points"]
+                xs = [p[0] for p in points] or [0]
+                ys = [p[1] for p in points] or [0]
+                coords = (min(xs), min(ys), max(xs), max(ys))
+            ix1, iy1, ix2, iy2 = coords
+            if ix1 <= right and ix2 >= left and iy1 <= bottom and iy2 >= top:
+                hits.append(item["id"])
+        return tuple(hits)
+
+    def find_above(self, tag_or_id) -> Tuple[int, ...]:
+        target = self._resolve_ids(tag_or_id)
+        if not target:
+            return ()
+        ids = [it["id"] for it in self._items]
+        position = ids.index(max(target))
+        return tuple(ids[position + 1:])
+
+    def find_below(self, tag_or_id) -> Tuple[int, ...]:
+        target = self._resolve_ids(tag_or_id)
+        if not target:
+            return ()
+        ids = [it["id"] for it in self._items]
+        position = ids.index(min(target))
+        return tuple(ids[:position])
+
+    def tag_raise(self, tag_or_id, above_this=None) -> None:
+        targets = self._resolve_ids(tag_or_id)
+        moved = [it for it in self._items if it["id"] in targets]
+        kept = [it for it in self._items if it["id"] not in targets]
+        if above_this is not None:
+            anchor = self._resolve_ids(above_this)
+            position = next(i for i, it in enumerate(self._items)
+                            if it["id"] in anchor)
+            before = [it for it in kept[:position]]
+            after = [it for it in kept[position:]]
+            self._items = before + moved + after
+        else:
+            self._items = kept + moved
+        self._wx.Refresh()
+
+    def tag_lower(self, tag_or_id, below_this=None) -> None:
+        targets = self._resolve_ids(tag_or_id)
+        moved = [it for it in self._items if it["id"] in targets]
+        kept = [it for it in self._items if it["id"] not in targets]
+        if below_this is not None:
+            anchor = self._resolve_ids(below_this)
+            position = next(i for i, it in enumerate(self._items)
+                            if it["id"] in anchor)
+            before = [it for it in kept[:position]]
+            after = [it for it in kept[position:]]
+            self._items = before + moved + after
+        else:
+            self._items = moved + kept
+        self._wx.Refresh()
+
+    def xview(self, *args):
+        left, top, right, bottom = self._content_bounds()
+        width = max(1, right - left)
+        visible = self._options.get("width") or self._wx.GetClientSize().width or width
+        if not args:
+            low = min(1.0, self._scroll_x / max(1, width))
+            high = min(1.0, (self._scroll_x + visible) / max(1, width))
+            return (low, high)
+        if args[0] == "moveto":
+            self._scroll_x = int(float(args[1]) * max(1, width))
+        elif args[0] == "scroll":
+            step = int(float(args[2]))
+            direction = 1 if str(args[1]) not in ("-1",) else -1
+            self._scroll_x += direction * step * max(1, self._dip(self._wx, 20))
+        self._scroll_x = max(0, min(self._scroll_x, max(0, width - 1)))
+        self._wx.Refresh()
+        return None
+
+    def yview(self, *args):
+        left, top, right, bottom = self._content_bounds()
+        height = max(1, bottom - top)
+        visible = self._options.get("height") or self._wx.GetClientSize().height or height
+        if not args:
+            low = min(1.0, self._scroll_y / max(1, height))
+            high = min(1.0, (self._scroll_y + visible) / max(1, height))
+            return (low, high)
+        if args[0] == "moveto":
+            self._scroll_y = int(float(args[1]) * max(1, height))
+        elif args[0] == "scroll":
+            step = int(float(args[2]))
+            direction = 1 if str(args[1]) not in ("-1",) else -1
+            self._scroll_y += direction * step * max(1, self._dip(self._wx, 20))
+        self._scroll_y = max(0, min(self._scroll_y, max(0, height - 1)))
+        self._wx.Refresh()
+        return None
+
+    def scan_mark(self, x: int, y: int) -> None:
+        self._scan_origin = (int(x) + self._scroll_x, int(y) + self._scroll_y)
+
+    def scan_dragto(self, x: int, y: int, gain: float = 1.0) -> None:
+        if self._scan_origin is None:
+            return
+        self._scroll_x = max(0, int(self._scan_origin[0] - int(x) * gain))
+        self._scroll_y = max(0, int(self._scan_origin[1] - int(y) * gain))
+        self._wx.Refresh()
+
+    def scale(self, x_origin, y_origin, x_scale, y_scale) -> None:
+        for item in self._items:
+            coords = list(item["coords"])
+            if item["kind"] == "polygon" and "points" in item:
+                item["points"] = [(x_origin + (px - x_origin) * x_scale,
+                                   y_origin + (py - y_origin) * y_scale)
+                                  for px, py in item["points"]]
+                xs = [p[0] for p in item["points"]] or [0]
+                ys = [p[1] for p in item["points"]] or [0]
+                item["coords"] = (min(xs), min(ys), max(xs), max(ys))
+            else:
+                new_coords = []
+                for offset, value in enumerate(coords):
+                    if offset % 2 == 0:
+                        new_coords.append(x_origin + (value - x_origin) * x_scale)
+                    else:
+                        new_coords.append(y_origin + (value - y_origin) * y_scale)
+                item["coords"] = tuple(new_coords)
+        self._wx.Refresh()
+
     def bbox(self, tag_or_id=None):
         if not self._items:
             return None
@@ -2161,7 +2603,32 @@ class Canvas(_PanelBorderMixin, BaseWidget):
         return (min(xs), min(ys), max(xs), max(ys))
 
     def _set_scrollregion(self, value) -> None:
-        self._options["scrollregion"] = value
+        if value is None:
+            self._options["scrollregion"] = None
+        else:
+            if isinstance(value, str):
+                parts = value.split()
+            else:
+                parts = list(value)
+            self._options["scrollregion"] = tuple(int(p) for p in parts)
+        self._refresh_scroll()
+
+    def _content_bounds(self):
+        if self._options.get("scrollregion"):
+            sr = self._options["scrollregion"]
+            if len(sr) == 4:
+                return sr
+        box = self.bbox("all")
+        if box is None:
+            return (0, 0, self._options.get("width", 0), self._options.get("height", 0))
+        return box
+
+    def _refresh_scroll(self) -> None:
+        left, top, right, bottom = self._content_bounds()
+        self._scroll_bounds = (left, top, right, bottom)
+        self._scroll_x = min(self._scroll_x, max(0, right - left))
+        self._scroll_y = min(self._scroll_y, max(0, bottom - top))
+        self._wx.Refresh()
 
     def _set_width(self, value) -> None:
         self._options["width"] = int(value)
@@ -2209,6 +2676,9 @@ class Treeview(BaseWidget):
         self._columns: List[str] = []
         self._mode = "tree"
         self._root_created = False
+        self._item_tags: Dict[str, Dict[str, List[Callable]]] = {}
+        self._tag_options: Dict[str, Dict[str, Any]] = {}
+        self._item_parent: Dict[str, str] = {}
         merged = dict(cnf or {})
         merged.update(kw)
         columns = merged.pop("columns", ())
@@ -2552,6 +3022,269 @@ class Treeview(BaseWidget):
         wx_item = self._iid_map.get(str(iid))
         if wx_item is not None:
             self._wx.EnsureVisible(wx_item)
+
+    def bbox(self, iid: str, column: Optional[str] = None):
+        wx_item = self._iid_map.get(str(iid))
+        if wx_item is None:
+            return ""
+        try:
+            rect = self._wx.GetBoundingRect(wx_item)
+        except Exception:
+            return ""
+        if rect is None or not rect.width and not rect.height:
+            return ""
+        return (rect.x, rect.y, rect.width, rect.height)
+
+    def identify(self, component: str, x: int, y: int):
+        if component == "region":
+            return self.identify_region(x, y)
+        if component == "column":
+            return self.identify_column(x)
+        if component == "item":
+            region = self.identify_region(x, y)
+            if region not in ("item", "cell"):
+                return ""
+            if self._mode == "columns":
+                header = _dip(self._wx, 28)
+                visible = self._visible_items()
+                row_height = max(1, _dip(self._wx, 24))
+                row = (int(y) - header) // row_height
+                if 0 <= row < len(visible):
+                    wx_item = visible[row]
+                    for iid, item in self._iid_map.items():
+                        if item == wx_item:
+                            return iid
+                return ""
+            wx_item = self._wx.HitTest(wx.Point(int(x), int(y)))[0]
+            for iid, item in self._iid_map.items():
+                if item == wx_item:
+                    return iid
+            return ""
+        raise TclError(f"bad identify component {component!r}")
+
+    def identify_region(self, x: int, y: int) -> str:
+        point = wx.Point(int(x), int(y))
+        if self._mode == "columns":
+            header = _dip(self._wx, 28)
+            if y < header:
+                return "heading"
+            visible = self._visible_items()
+            if visible:
+                row_height = max(1, _dip(self._wx, 24))
+                row = (y - header) // row_height
+                if 0 <= row < len(visible):
+                    return "cell"
+            return "nothing"
+        item, flags = self._wx.HitTest(point)
+        if flags & wx.TREE_HITTEST_ONITEMBUTTON:
+            return "tree"
+        if item.IsOk():
+            return "item"
+        return "nothing"
+
+    def _visible_items(self) -> list:
+        import wx.dataview
+        items = []
+        try:
+            walker = self._wx.GetFirstItem()
+            while walker is not None and walker.IsOk():
+                items.append(walker)
+                walker = self._wx.GetNextItem(walker)
+        except Exception:
+            return []
+        return items
+
+    def identify_column(self, x: int) -> str:
+        if self._mode == "columns":
+            width = x
+            if width <= self._first_column_width():
+                return "#0"
+            width -= self._first_column_width()
+            for column_index in range(1, self._wx.GetColumnCount()):
+                column_width = int(self._headings.get(
+                    self._columns[column_index - 1], {}).get("width", 120))
+                if width <= column_width:
+                    return self._columns[column_index - 1]
+                width -= column_width
+            return ""
+        return "#0"
+
+    def _first_column_width(self) -> int:
+        try:
+            return max(1, _dip(self._wx, self._headings["#0"].get("width", 120)))
+        except Exception:
+            return _dip(self._wx, 120)
+
+    def set(self, iid: str, column=None, value=None, **kw) -> Any:
+        info = self._item_data.get(str(iid))
+        if info is None:
+            raise TclError(f"item {iid!r} not found")
+        if column is None:
+            if not kw:
+                return info["values"]
+            changed = False
+            for name, item_value in kw.items():
+                if name in self._columns:
+                    index = self._columns.index(name)
+                    values = list(info["values"])
+                    while len(values) <= index:
+                        values.append("")
+                    values[index] = item_value
+                    info["values"] = tuple(values)
+                    changed = True
+            if changed and self._mode == "columns":
+                self._push_values_to_wx(str(iid), info)
+            return None
+        if value is None and not kw:
+            if column == "#0":
+                return info["text"]
+            if column in self._columns:
+                index = self._columns.index(column)
+                values = info["values"]
+                return values[index] if index < len(values) else ""
+            raise TclError(f"unknown column {column!r}")
+        if column not in ("#0", *self._columns):
+            raise TclError(f"unknown column {column!r}")
+        if column == "#0":
+            info["text"] = str(value)
+        else:
+            index = self._columns.index(column)
+            values = list(info["values"])
+            while len(values) <= index:
+                values.append("")
+            values[index] = value
+            info["values"] = tuple(values)
+        if self._mode == "columns":
+            self._push_values_to_wx(str(iid), info)
+        return None
+
+    def _push_values_to_wx(self, iid: str, info: dict) -> None:
+        wx_item = self._iid_map.get(iid)
+        if wx_item is None:
+            return
+        if self._mode == "columns":
+            self._wx.SetItemText(wx_item, 0, info["text"])
+            for offset, value in enumerate(info["values"]):
+                if offset + 1 < self._wx.GetColumnCount():
+                    self._wx.SetItemText(wx_item, offset + 1, str(value))
+
+    def move(self, iid: str, parent: str, index: str) -> None:
+        str_iid = str(iid)
+        if str_iid not in self._iid_map:
+            raise TclError(f"item {iid!r} not found")
+        parent_key = "" if parent in ("", None) else str(parent)
+        if parent_key and parent_key not in self._iid_map:
+            raise TclError(f"parent item {parent!r} does not exist")
+        if self.parent(str_iid) == parent_key:
+            siblings = self.get_children(parent_key)
+            if str(index) == "end" or siblings.index(str_iid) == int(index):
+                return
+        subtree = self._snapshot_subtree(str_iid)
+        self.delete(str_iid)
+        siblings = list(self.get_children(parent_key))
+        if str(index) in ("", "end"):
+            order = siblings + [str_iid]
+        else:
+            position = max(0, min(int(index), len(siblings)))
+            order = siblings[:position] + [str_iid] + siblings[position:]
+        snapshots = {}
+        for sibling in siblings:
+            snapshots[sibling] = self._snapshot_subtree(sibling)
+        for sibling in siblings:
+            self.delete(sibling)
+        for node_iid in order:
+            node = subtree if node_iid == str_iid else snapshots[node_iid]
+            self._reinsert_subtree(node, parent_key)
+
+    def _snapshot_subtree(self, iid: str) -> dict:
+        info = self._item_data.get(str(iid), {})
+        children = info.get("children", [])
+        return {
+            "iid": str(iid),
+            "text": info.get("text", ""),
+            "values": tuple(info.get("values", ())),
+            "open": bool(info.get("open", True)),
+            "children": [self._snapshot_subtree(c) for c in children
+                         if c in self._iid_map],
+        }
+
+    def _reinsert_subtree(self, node: dict, parent_key: str) -> None:
+        iid = self.insert(parent_key, "end",
+                          iid=node["iid"], text=node["text"],
+                          values=node["values"], open=node["open"])
+        for child in node["children"]:
+            self._reinsert_subtree(child, iid)
+
+    def next(self, iid: str) -> str:
+        siblings = self.get_children(self.parent(iid))
+        position = siblings.index(str(iid))
+        if position + 1 < len(siblings):
+            return siblings[position + 1]
+        return ""
+
+    def prev(self, iid: str) -> str:
+        siblings = self.get_children(self.parent(iid))
+        position = siblings.index(str(iid))
+        if position > 0:
+            return siblings[position - 1]
+        return ""
+
+    def children(self, iid: str = "") -> Tuple[str, ...]:
+        return self.get_children(iid)
+
+    def open_(self, iid: str) -> None:
+        wx_item = self._iid_map.get(str(iid))
+        if wx_item is not None:
+            self._wx.Expand(wx_item)
+            info = self._item_data.setdefault(str(iid), {})
+            info["open"] = True
+
+    def close(self, iid: str) -> None:
+        wx_item = self._iid_map.get(str(iid))
+        if wx_item is not None:
+            self._wx.Collapse(wx_item)
+            info = self._item_data.setdefault(str(iid), {})
+            info["open"] = False
+
+    def tag_bind(self, tag: str, sequence: str, func, add: str = "+") -> None:
+        tags = self._item_tags.setdefault(str(tag), {})
+        handlers = tags.setdefault(sequence, [])
+        if add != "+" or not handlers:
+            handlers.clear()
+        handlers.append(func)
+
+    def tag_unbind(self, tag: str, sequence: str, funcid=None) -> None:
+        tags = self._item_tags.get(str(tag), {})
+        tags.pop(sequence, None)
+
+    def tag_configure(self, tag: str, cnf: Optional[dict] = None, **kw) -> Any:
+        options = self._tag_options.setdefault(str(tag), {})
+        options.update(dict(cnf or {}))
+        options.update(kw)
+        colour = options.get("foreground") or options.get("fg")
+        background = options.get("background") or options.get("bg")
+        for wx_item in self._iid_map.values():
+            if colour is not None:
+                try:
+                    from framework.tkinter.core import _to_wx_color
+                    colour_wx = _to_wx_color(colour)
+                    if hasattr(self._wx, "SetItemTextColour"):
+                        self._wx.SetItemTextColour(wx_item, colour_wx)
+                except (TclError, AttributeError):
+                    pass
+            if background is not None:
+                try:
+                    from framework.tkinter.core import _to_wx_color
+                    background_wx = _to_wx_color(background)
+                    if hasattr(self._wx, "SetItemBackgroundColour"):
+                        self._wx.SetItemBackgroundColour(wx_item, background_wx)
+                    else:
+                        self._wx.SetItemData(wx_item, wx.ColourData())
+                except (TclError, AttributeError):
+                    pass
+        return None
+
+    tag_config = tag_configure
 
     def focus(self, iid: Optional[str] = None):
         if iid is not None:

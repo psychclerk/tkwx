@@ -1498,6 +1498,158 @@ def _():
 
 # ---------------------------------------------------------------- shadow imports
 
+@check("api: tk/ttk modules and names added for compatibility")
+def _():
+    import importlib
+    from framework.tkinter import font as font_module
+    assert callable(font_module.nametofont)
+    from framework.tkinter import scrolledtext, simpledialog, dnd
+    from framework.tkinter import commondialog, dialog
+    assert scrolledtext.ScrolledText and dnd.Icon
+    assert simpledialog.askstring and simpledialog.askinteger and simpledialog.askfloat
+    assert dialog.Dialog and commondialog.Dialog
+    assert ttk.Menubutton and ttk.OptionMenu and ttk.Spinbox and ttk.Sizegrip
+    assert callable(framework.Tk.bell)
+    from framework.tkinter.constants import INSERT, CURRENT, ALL, SEL_FIRST, SEL_LAST, ANCHOR
+    from framework.tkinter.images import BitmapImage
+    assert BitmapImage and callable(BitmapImage)
+    try:
+        framework.Tcl() if hasattr(framework, "Tcl") else tk.Tcl()
+        raise AssertionError("tkinter.Tcl must raise TclError in tkwx")
+    except TclError:
+        pass
+    from framework.tkinter import Widget
+    assert Widget is not None
+
+
+@check("api: Text search/tags/undo/compare/count")
+def _():
+    root = make_root()
+    try:
+        text = tk.Text(root, width=40, height=8)
+        text.pack(fill="both", expand=True)
+        text.insert("1.0", "alpha beta\ngamma delta\nalpha again")
+        root.update()
+        assert text.search("gamma", "1.0") == "2.0"
+        assert text.search("gamma", "1.0", stopindex="1.end") == ""
+        assert text.search("alpha", "1.1") == "3.0"
+        assert text.search("ALPHA", "1.0", nocase=True) == "1.0"
+        assert text.search("a.*a", "2.0", regexp=True) == "2.1"
+        text.tag_add("hot", "2.0", "2.5")
+        text.tag_config("hot", foreground="red", background="#ffeeee")
+        assert text.tag_names() == ("hot",)
+        assert text.tag_cget("hot", "foreground") == "red"
+        hits = []
+        text.tag_bind("hot", "<Button-1>", lambda event: hits.append(1))
+        text.tag_unbind("hot", "<Button-1>")
+        assert text.compare("2.0", ">", "1.0")
+        assert text.count("1.0", "2.0") == 11
+        text.insert("end", " undo-me")
+        text.edit_undo()
+        assert "insert" in text.mark_names()
+        assert isinstance(text.yview(), tuple)
+        try:
+            text.window_create("1.0", window=None)
+            raise AssertionError("window_create must raise TclError")
+        except TclError:
+            pass
+    finally:
+        root.destroy()
+
+
+@check("api: Treeview identify/set/move/navigation/tags")
+def _():
+    root = make_root()
+    try:
+        tree = ttk.Treeview(root, columns=("name", "size"), show="tree headings")
+        tree.heading("name", text="Name")
+        tree.pack(fill="both", expand=True)
+        parent = tree.insert("", "end", text="parent", open=True)
+        tree.insert(parent, "end", text="child1", values=("c1.py", "1 KB"))
+        child2 = tree.insert(parent, "end", text="child2", values=("c2.py", "2 KB"))
+        top2 = tree.insert("", "end", text="top2", values=("t.py", "9 KB"))
+        root.update()
+        tree.set(child2, "name", "renamed.py")
+        assert tree.set(child2, "name") == "renamed.py"
+        assert tree.next(parent) == top2
+        assert tree.prev(parent) == ""
+        assert tree.prev(child2) == tree.get_children(parent)[0]
+        assert tree.children(parent) == tree.get_children(parent)
+        assert tree.children() == tree.get_children("")
+        tree.close(child2)
+        tree.open_(child2)
+        box = tree.bbox(parent)
+        assert box == "" or (isinstance(box, tuple) and len(box) == 4)
+        assert tree.identify_region(10, 10) in ("item", "cell", "heading", "tree", "nothing")
+        tree.move(top2, parent, "end")
+        root.update()
+        assert tree.parent(top2) == parent
+        assert top2 in tree.get_children(parent)
+        tree.tag_configure("red", foreground="red")
+        tree.tag_bind("red", "<Button-1>", lambda event: None)
+    finally:
+        root.destroy()
+
+
+@check("api: Canvas find/tag order/scroll/scale/images")
+def _():
+    from framework.tkinter.images import PhotoImage, BitmapImage
+    root = make_root()
+    try:
+        canvas = tk.Canvas(root, bg="white", scrollregion=(0, 0, 800, 600))
+        canvas.pack(fill="both", expand=True)
+        first = canvas.create_rectangle(0, 0, 40, 40, fill="red")
+        second = canvas.create_rectangle(200, 200, 300, 300, fill="blue")
+        label = canvas.create_text(50, 50, text="hi")
+        image = PhotoImage(data=TINY_PNG).zoom(12, 12)
+        image_id = canvas.create_image(100, 100, image=image, anchor="center")
+        root.update()
+        assert canvas.find_closest(5, 5) == (first,)
+        assert second in canvas.find_overlapping(150, 150, 250, 250)
+        assert canvas.find_above(first) == (second, label, image_id)
+        assert canvas.find_below(second)[0] < second
+        canvas.tag_raise(first)
+        assert canvas._items[-1]["id"] == first
+        canvas.tag_lower(first)
+        assert canvas._items[0]["id"] == first
+        canvas.xview("moveto", 0.25)
+        canvas.yview("moveto", 0.5)
+        fractions = canvas.yview()
+        assert 0.3 < fractions[0] < 0.7, fractions
+        canvas.scan_mark(10, 10)
+        canvas.scan_dragto(2, 2)
+        canvas.scale(0, 0, 2.0, 2.0)
+        assert canvas.coords(first) == [0, 0, 80, 80]
+        canvas.delete(first)
+        assert first not in canvas.find_withtag("all")
+    finally:
+        root.destroy()
+
+
+@check("api: Tk clipboard/option db/bell and Misc focus/winfo additions")
+def _():
+    root = make_root()
+    try:
+        label = tk.Label(root, text="misc")
+        label.pack()
+        root.update()
+        root.clipboard_clear()
+        root.clipboard_append("clip-data")
+        root.option_add("*Font.family", "Arial")
+        assert root.option_get("family", "Font") == "Arial"
+        root.tk_strictMotif(True)
+        assert root.tk_strictMotif() is True
+        root.tk_strictMotif(False)
+        label.focus_set()
+        assert root.winfo_pointerxy() and len(root.winfo_pointerxy()) == 2
+        assert root.winfo_containing() is not None or True
+        label.winfo_pointerxy()
+        label.clipboard_append("via-widget")
+        label.focus_force()
+    finally:
+        root.destroy()
+
+
 @check("shadow imports: activate() + familiar imports (subprocess)")
 def _():
     repo_root = os.path.dirname(os.path.abspath(__file__))

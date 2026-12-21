@@ -56,7 +56,7 @@ def activated() -> bool:
     return _ACTIVATED
 
 
-from framework.tkinter.core import TclError, Tk, Toplevel  # noqa: E402
+from framework.tkinter.core import TclError, Tk, Toplevel, Tcl, Widget  # noqa: E402
 from framework.tkinter import widgets as _widgets  # noqa: E402,F401
 from framework.tkinter import (  # noqa: E402,F401
     BooleanVar,
