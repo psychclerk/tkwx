@@ -59,7 +59,8 @@ class ContactsApp(tk.Tk):
         tk.Label(bar, text="Search:").pack(side="left")
         self.search_var = tk.StringVar()
         self.search_var.trace_add("write", lambda *_: self.reload(self.search_var.get()))
-        tk.Entry(bar, textvariable=self.search_var, width=28).pack(side="left", padx=(4, 12))
+        self.search_entry = tk.Entry(bar, textvariable=self.search_var, width=32)
+        self.search_entry.pack(side="left", padx=(4, 12))
 
         tk.Button(bar, text="New contact...", command=self.on_new).pack(side="left")
         tk.Button(bar, text="Edit...", command=self.on_edit).pack(side="left", padx=6)
@@ -104,6 +105,13 @@ class ContactsApp(tk.Tk):
 
         tk.Button(editor, text="Save", width=8, command=self.on_save).grid(
             row=0, column=4, rowspan=2, padx=(4, 10), pady=4)
+
+        self.tab_chain = [self.name_entry, self.email_entry,
+                          self.phone_entry, self.notes_entry]
+        for index, widget in enumerate(self.tab_chain):
+            target = self.tab_chain[(index + 1) % len(self.tab_chain)]
+            widget.bind("<Tab>", lambda event, target=target: (
+                target.focus_set(), "break")[1])
 
     def build_statusbar(self) -> None:
         self.statusbar = tk.StatusBar(self)
