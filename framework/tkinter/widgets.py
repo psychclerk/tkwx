@@ -1504,7 +1504,6 @@ class Notebook(BaseWidget):
             "text": text, "state": state, "padding": kw.get("padding"),
             "image": kw.get("image"),
         }
-        child._manager = "notebook"
         self._relayout()
 
     def tab(self, tab_id, option=None, **kw) -> Any:
@@ -1912,6 +1911,25 @@ class Canvas(_PanelBorderMixin, BaseWidget):
     def _set_scrollregion(self, value) -> None:
         self._options["scrollregion"] = value
 
+    def _set_width(self, value) -> None:
+        self._options["width"] = int(value)
+        self._wx.SetMinSize((self._dip(self._wx, int(value)),
+                             self._dip(self._wx, self._options.get("height", 0))))
+
+    def _set_height(self, value) -> None:
+        self._options["height"] = int(value)
+        self._wx.SetMinSize((self._dip(self._wx, self._options.get("width", 0)),
+                             self._dip(self._wx, int(value))))
+
+    @staticmethod
+    def _dip(window, value: int) -> int:
+        if value <= 0:
+            return 0
+        try:
+            return int(window.FromDIP(value))
+        except Exception:
+            return value
+
     def _set_yscrollcommand(self, value) -> None:
         if value is not None and not callable(value):
             raise TclError("yscrollcommand must be callable")
@@ -2291,7 +2309,7 @@ class Treeview(BaseWidget):
 
     def _set_show(self, value) -> None:
         if isinstance(value, str):
-            value = (value,)
+            value = value.split()
         value = tuple(str(v) for v in value)
         if not set(value) <= {"tree", "headings"}:
             raise TclError(f"bad show value {value!r}")

@@ -56,6 +56,7 @@ _TYPE_NAMES = {
     "button-press": "ButtonPress",
     "button-release": "ButtonRelease",
     "motion": "Motion",
+    "button-motion": "B1-Motion",
     "enter": "Enter",
     "leave": "Leave",
     "focus-in": "FocusIn",
@@ -205,6 +206,8 @@ class WxEventBridge:
             return [_wx_bind_types()["button-press"][button_number(spec)]]
         if spec.name == "button-release":
             return [_wx_bind_types()["button-release"][button_number(spec)]]
+        if spec.name == "button-motion":
+            return [wx.EVT_MOTION]
         if spec.name in _KEY_EVENTS:
             return [_KEY_EVENTS[spec.name]]
         if spec.name == "map":
@@ -227,6 +230,8 @@ class WxEventBridge:
                     continue
                 type_name = _TYPE_NAMES.get(spec.name, spec.name)
                 tk_event = make_event(wx_event, self.widget, type_name)
+                if spec.name == "button-motion":
+                    tk_event.num = int(button_number(spec))
                 if spec.name in ("key-press", "key-release"):
                     tk_event.type = "2" if spec.name == "key-press" else "3"
                 for callback in list(callbacks):
@@ -266,6 +271,11 @@ class WxEventBridge:
                 return False
         if spec.name == "button-press" and "double" not in spec.modifiers:
             return True
+        if spec.name == "button-motion":
+            down = {1: wx_event.LeftIsDown, 2: wx_event.MiddleIsDown,
+                    3: wx_event.RightIsDown}
+            check = down.get(int(button_number(spec)))
+            return bool(check()) if check is not None else True
         return True
 
     # -- event_generate -----------------------------------------------------
@@ -277,6 +287,8 @@ class WxEventBridge:
             return
         ev = Event(widget=self.widget, type=_TYPE_NAMES.get(spec.name, spec.name), **kw)
         if spec.name == "button-press":
+            ev.num = int(button_number(spec))
+        if spec.name == "button-motion":
             ev.num = int(button_number(spec))
         if spec.name in ("key-press", "key-release"):
             ev.keysym = _keysym_of(spec) or "unknown"

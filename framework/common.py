@@ -201,6 +201,9 @@ def _classify_detail(detail: str, sequence: str) -> str:
         if rest.isdigit() and rest in ("1", "2", "3"):
             return "button-press"
         raise TclError(f"bad button detail {detail!r}: expected Button-1..3 or ButtonRelease-1..3")
+    if (len(low) == len("b1-motion") and low[0] == "b"
+            and low[1] in ("1", "2", "3") and low[2:] == "-motion"):
+        return "button-motion"
     if low == "keyrelease" or low.startswith("keyrelease-"):
         return "key-release"
     if (low in ("key", "keypress") or low.startswith("key-")
@@ -216,8 +219,9 @@ def _classify_detail(detail: str, sequence: str) -> str:
         return low
     raise TclError(
         f"unsupported event {sequence!r}. Supported: Button-1..3, ButtonRelease-1..3, "
-        "Double-Button-1, Motion, Key/KeyRelease and keysyms (<Return>, <Key-a>, ...), "
-        "FocusIn, FocusOut, Configure, Destroy, Map, Unmap, Enter, Leave, MouseWheel."
+        "Double-Button-1, B1-Motion..B3-Motion, Motion, Key/KeyRelease and keysyms "
+        "(<Return>, <Key-a>, ...), FocusIn, FocusOut, Configure, Destroy, Map, Unmap, "
+        "Enter, Leave, MouseWheel."
     )
 
 
