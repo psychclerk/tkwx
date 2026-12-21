@@ -54,8 +54,14 @@ def _show(message: str, title: str = "", kind: str = "info",
     dialog = wx.MessageDialog(window, message, title or "tkwx",
                               _buttons_for(buttons) | _icon_for(kind))
     try:
-        if buttons == "retrycancel" and hasattr(dialog, "SetOKCancelLabels"):
-            dialog.SetOKCancelLabels(wx.ID_RETRY, wx.ID_CANCEL)
+        if buttons == "retrycancel":
+            try:
+                dialog.SetOKCancelLabels("Retry", "Cancel")
+            except Exception:
+                try:
+                    dialog.SetOKCancelLabels(wx.ID_RETRY, wx.ID_CANCEL)
+                except Exception:
+                    pass
         result = dialog.ShowModal()
     finally:
         dialog.Destroy()

@@ -164,7 +164,7 @@ class GridManager:
         content = self.container.content_window
         if content is None or not content:
             return
-        reset_container_sizer(content)
+        self.container.reset_content_sizer()
         sizer = wx.GridBagSizer()
         active = [it for it in self.items.values()
                   if not it.removed and it.widget.winfo_exists()]
@@ -203,9 +203,9 @@ class GridManager:
         if padding:
             outer = wx.BoxSizer(wx.VERTICAL)
             outer.Add(sizer, 1, wx.EXPAND | wx.ALL, padding)
-            content.SetSizer(outer, True)
+            self.container.set_content_sizer(outer)
         else:
-            content.SetSizer(sizer, True)
+            self.container.set_content_sizer(sizer)
         if not self._propagate:
             content.SetMinSize(sizer.GetMinSize())
         else:

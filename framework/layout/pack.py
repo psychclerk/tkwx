@@ -167,7 +167,7 @@ class PackManager:
         content = self.container.content_window
         if content is None or not content:
             return
-        reset_container_sizer(content)
+        self.container.reset_content_sizer()
         sizer = wx.BoxSizer(wx.VERTICAL)
         active = [it for it in self.items if not it.removed and it.widget.winfo_exists()]
         run: List[PackItem] = []
@@ -196,9 +196,9 @@ class PackManager:
         if padding:
             outer = wx.BoxSizer(wx.VERTICAL)
             outer.Add(sizer, 1, wx.EXPAND | wx.ALL, padding)
-            content.SetSizer(outer, True)
+            self.container.set_content_sizer(outer)
         else:
-            content.SetSizer(sizer, True)
+            self.container.set_content_sizer(sizer)
         if not self._propagate:
             existing = content.GetMinSize()
             wanted = sizer.GetMinSize()

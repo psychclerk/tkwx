@@ -94,6 +94,22 @@ class Misc:
     def winfo_ismapped(self) -> bool:
         return bool(self.wx_window and self.wx_window.IsShownOnScreen())
 
+    def reset_content_sizer(self) -> None:
+        from framework.backend.layout import reset_container_sizer
+        content = self.content_window
+        if content is not None and content:
+            reset_container_sizer(content)
+        self._content_sizer = None
+
+    def set_content_sizer(self, sizer) -> None:
+        content = self.content_window
+        if content is None or not content:
+            return
+        if getattr(self, "_content_sizer", None) is not None:
+            self._content_sizer.Add(sizer, 1, wx.EXPAND)
+            return
+        content.SetSizer(sizer, True)
+
     def winfo_exists(self) -> bool:
         return bool(getattr(self, "_wx", None)) and self._wx
 

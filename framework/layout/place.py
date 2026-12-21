@@ -127,8 +127,7 @@ class PlaceManager:
         content = self.container.content_window
         if content is None or not content:
             return
-        from framework.backend.layout import reset_container_sizer
-        reset_container_sizer(content)
+        self.container.reset_content_sizer()
         sizer = wx.GridBagSizer()
         for widget, opts in self.items.items():
             if not widget.winfo_exists():
@@ -157,7 +156,7 @@ class PlaceManager:
             sizer.AddGrowableRow(r, 1)
         for c in cols:
             sizer.AddGrowableCol(c, 1)
-        content.SetSizer(sizer, True)
+        self.container.set_content_sizer(sizer)
         content.Layout()
         parent_window = content.GetParent()
         if parent_window is not None:

@@ -109,18 +109,13 @@ def pad_total(padx, pady) -> Tuple[int, int]:
     return left + right, top + bottom
 
 
-def reset_container_sizer(content: wx.Window) -> None:
-    """Detach every window managed by content's current sizer and drop it.
-
-    Rebuilding a container layout creates a fresh sizer; wx requires windows
-    to be detached from the previous sizer before being added to the new one.
-    """
-    old = content.GetSizer()
-    if old is None:
+def clear_sizer_tree(sizer: wx.Sizer) -> None:
+    """Detach every window managed by sizer (recursively) and drop the sizer."""
+    if sizer is None:
         return
 
-    def clear(sizer):
-        for item in list(sizer.GetChildren()):
+    def clear(inner):
+        for item in list(inner.GetChildren()):
             window = item.GetWindow() if hasattr(item, "GetWindow") else None
             child_sizer = item.GetSizer() if hasattr(item, "GetSizer") else None
             if window is not None:
@@ -131,5 +126,17 @@ def reset_container_sizer(content: wx.Window) -> None:
             if child_sizer is not None:
                 clear(child_sizer)
 
-    clear(old)
+    clear(sizer)
+
+
+def reset_container_sizer(content: wx.Window) -> None:
+    """Detach every window managed by content's current sizer and drop it.
+
+    Rebuilding a container layout creates a fresh sizer; wx requires windows
+    to be detached from the previous sizer before being added to the new one.
+    """
+    old = content.GetSizer()
+    if old is None:
+        return
+    clear_sizer_tree(old)
     content.SetSizer(None, False)

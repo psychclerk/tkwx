@@ -1458,12 +1458,27 @@ class LabelFrame(BaseWidget):
 
     def _create_wx(self) -> None:
         parent = self._parent_content_window()
-        self._static_box = wx.StaticBox(parent, label="")
-        self._wx = self._static_box
+        self._wx = wx.Panel(parent)
+        self._static_box = wx.StaticBox(self._wx, label="")
+        self._content_sizer = wx.StaticBoxSizer(self._static_box, wx.VERTICAL)
+        self._wx.SetSizer(self._content_sizer, True)
 
     @property
     def content_window(self) -> wx.Window:
         return self._static_box
+
+    def reset_content_sizer(self) -> None:
+        from framework.backend.layout import clear_sizer_tree
+        if getattr(self, "_content_sizer", None) is not None:
+            for item in list(self._content_sizer.GetChildren()):
+                inner = item.GetSizer() if hasattr(item, "GetSizer") else None
+                if inner is not None:
+                    clear_sizer_tree(inner)
+            self._content_sizer.Clear()
+
+    def set_content_sizer(self, sizer) -> None:
+        self._content_sizer.Add(sizer, 1, wx.EXPAND | wx.ALL, _dip(self._wx, 4))
+        self._wx.Layout()
 
     def _set_text(self, value) -> None:
         self._options["text"] = str(value)
@@ -1759,12 +1774,9 @@ class Canvas(_PanelBorderMixin, BaseWidget):
         elif kind == "arc":
             start = float(o.get("start", 0))
             extent = float(o.get("extent", 90))
-            rect = wx.Rect2D(min(x1, x2), min(y1, y2), abs(x2 - x1), abs(y2 - y1))
-            gc.DrawArc(
-                wx.Point2D(x2, (y1 + y2) / 2),
-                wx.Point2D(x1, (y1 + y2) / 2),
-                rect,
-            )
+            gc.DrawEllipticArc(min(x1, x2), min(y1, y2),
+                               abs(x2 - x1) or 1, abs(y2 - y1) or 1,
+                               start, start + extent)
         elif kind == "text":
             font = to_wx_font(o.get("font", ("TkDefaultFont", 10)))
             gc.SetFont(font, fill or wx.BLACK)

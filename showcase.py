@@ -244,8 +244,8 @@ class Showcase:
         self.notebook.add(page, text="Lists & Trees")
 
         group = tk.LabelFrame(page, text="Listbox (extended selection)")
-        group.pack(fill="both", expand=True, padx=12, pady=8)
-        box = tk.Listbox(group, selectmode="extended", height=5)
+        group.pack(fill="x", padx=12, pady=6)
+        box = tk.Listbox(group, selectmode="extended", height=4)
         box.pack(side="left", fill="both", expand=True)
         for item in ("alpha", "beta", "gamma", "delta", "epsilon"):
             box.insert("end", item)
@@ -253,7 +253,7 @@ class Showcase:
                  lambda event: self.log(f"listbox: {box.curselection()}"))
 
         group = tk.LabelFrame(page, text="ListView (multi-column)")
-        group.pack(fill="both", expand=True, padx=12, pady=8)
+        group.pack(fill="both", expand=True, padx=12, pady=6)
         table = tk.ListView(group)
         table.configure_column(0, text="File", width=160)
         table.configure_column(1, text="Size", width=80)
@@ -265,7 +265,7 @@ class Showcase:
             table.insert(text=name, values=(size, modified))
 
         group = tk.LabelFrame(page, text="Treeview (tree and columns)")
-        group.pack(fill="both", expand=True, padx=12, pady=8)
+        group.pack(fill="both", expand=True, padx=12, pady=6)
         tree = ttk.Treeview(group, columns=("detail", "state"), show="tree headings")
         tree.heading("detail", text="Detail")
         tree.heading("state", text="State")
@@ -308,6 +308,8 @@ class Showcase:
 
         canvas.tag_bind(target, "<Button-1>", start_drag)
         canvas.tag_bind(target, "<B1-Motion>", do_drag)
+
+        counter = {"n": 0}
 
         def add_shape():
             counter["n"] += 1
