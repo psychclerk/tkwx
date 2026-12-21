@@ -1729,6 +1729,22 @@ class Canvas(_PanelBorderMixin, BaseWidget):
         self._wx.Bind(wx.EVT_PAINT, self._on_paint)
         self._wx.Bind(wx.EVT_SIZE, lambda event: (self._wx.Refresh(), event.Skip())[1])
 
+    @staticmethod
+    def _arc_points(item: Dict[str, Any]) -> List[wx.Point2D]:
+        import math
+
+        o = item["options"]
+        x1, y1, x2, y2 = item["coords"]
+        rx = abs(x2 - x1) / 2.0 or 1.0
+        ry = abs(y2 - y1) / 2.0 or 1.0
+        cx, cy = min(x1, x2) + rx, min(y1, y2) + ry
+        start = math.radians(float(o.get("start", 0)))
+        sweep = math.radians(float(o.get("extent", 90)))
+        steps = max(2, int(abs(math.degrees(sweep)) / 4.0))
+        return [wx.Point2D(cx + rx * math.cos(start + sweep * i / steps),
+                           cy - ry * math.sin(start + sweep * i / steps))
+                for i in range(steps + 1)]
+
     def _on_paint(self, event) -> None:
         dc = wx.PaintDC(self._wx)
         gc = wx.GraphicsContext.Create(dc)
@@ -1772,11 +1788,19 @@ class Canvas(_PanelBorderMixin, BaseWidget):
         elif kind == "polygon":
             gc.DrawLines([wx.Point2D(px, py) for px, py in item["points"]])
         elif kind == "arc":
-            start = float(o.get("start", 0))
-            extent = float(o.get("extent", 90))
-            gc.DrawEllipticArc(min(x1, x2), min(y1, y2),
-                               abs(x2 - x1) or 1, abs(y2 - y1) or 1,
-                               start, start + extent)
+            points = self._arc_points(item)
+            style = str(o.get("style", "pieslice"))
+            if style == "arc" or fill is None:
+                gc.StrokeLines(points)
+            else:
+                if style == "pieslice":
+                    left, top = min(x1, x2), min(y1, y2)
+                    center = wx.Point2D(left + abs(x2 - x1) / 2.0,
+                                        top + abs(y2 - y1) / 2.0)
+                    points = [points[0], *points[1:], center, points[0]]
+                elif style == "chord":
+                    points = [*points, points[0]]
+                gc.DrawLines(points)
         elif kind == "text":
             font = to_wx_font(o.get("font", ("TkDefaultFont", 10)))
             gc.SetFont(font, fill or wx.BLACK)
