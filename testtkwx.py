@@ -809,6 +809,27 @@ def _():
         root.destroy()
 
 
+@check("widget: StatusBar fields, text, widths")
+def _():
+    root = make_root()
+    try:
+        bar = tk.StatusBar(root)
+        bar.fields(2)
+        bar.widths((-3, -1))
+        bar.set("alpha", 0)
+        bar.set("beta", 1)
+        root.update()
+        assert bar.text(0) == "alpha", bar.text(0)
+        assert bar.text(1) == "beta", bar.text(1)
+        assert bar.fields() == 2
+        bar.set("gamma", 0)
+        root.update()
+        assert bar.text(0) == "gamma"
+        bar.destroy()
+    finally:
+        root.destroy()
+
+
 # ---------------------------------------------------------------- variables
 
 @check("variables: StringVar/IntVar/DoubleVar/BooleanVar")

@@ -86,21 +86,18 @@ class Showcase:
         self.root.bind("<Button-3>", self.show_context_menu)
 
     def build_statusbar(self) -> None:
-        self.status = tk.StringVar(value="Ready - right-click anywhere for the context menu")
-        bar = tk.Frame(self.root, bd=1, relief="sunken")
-        bar.pack(side="bottom", fill="x")
-        self._status_label = tk.Label(bar, textvariable=self.status, anchor="w")
-        self._status_label.pack(side="left", fill="x", expand=True)
-        self.clock = tk.Label(bar, text="", anchor="e")
-        self.clock.pack(side="right", padx=8)
+        self.statusbar = tk.StatusBar(self.root)
+        self.statusbar.fields(2)
+        self.statusbar.widths((-3, -1))
+        self.statusbar.set("Ready - right-click anywhere for the context menu")
         self.tick_clock()
 
     def tick_clock(self) -> None:
         import time
 
-        if not self.clock.winfo_exists():
+        if not self.root.winfo_exists():
             return
-        self.clock.configure(text=time.strftime("%H:%M:%S"))
+        self.statusbar.set(time.strftime("%H:%M:%S"), 1)
         self.root.after(1000, self.tick_clock)
 
     def build_notebook(self) -> None:
@@ -516,11 +513,7 @@ class Showcase:
 
     def log(self, message: str) -> None:
         self.event_log_lines.append(message)
-        text = "last: " + message[-90:]
-        self.status.set(text)
-        label = getattr(self, "_status_label", None)
-        if label is not None and label.winfo_exists():
-            label.configure(text=text)
+        self.statusbar.set("last: " + message[-90:])
 
 
 def showcase_image():

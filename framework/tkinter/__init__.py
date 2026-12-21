@@ -50,6 +50,7 @@ from framework.tkinter.widgets import (
     Scrollbar,
     Separator,
     Spinbox,
+    StatusBar,
     Text,
     Treeview,
 )
@@ -80,6 +81,7 @@ __all__ = [
     "TclError", "Tk", "Toplevel", "mainloop", "Frame", "Label", "Button",
     "Entry", "Text", "Checkbutton", "Radiobutton", "Listbox", "Combobox",
     "Spinbox", "Scale", "Progressbar", "Separator", "LabelFrame", "Canvas",
+    "StatusBar",
     "DatePicker", "TimePicker", "Font", "nametofont", "families",
     "Scrollbar", "PanedWindow", "Notebook", "Treeview", "ListView",
     "Message", "Menu", "Menubutton", "OptionMenu", "PhotoImage",

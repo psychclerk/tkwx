@@ -3811,6 +3811,43 @@ class OptionMenu(BaseWidget):
         return self._wx.GetStringSelection()
 
 
+class StatusBar(BaseWidget):
+    """Bottom dock bar with message fields (``wx.StatusBar``).
+
+    Field 0 is the main message area; extra fields host indicators such as
+    clocks or modes. Use :meth:`fields` to set the count, :meth:`set` and
+    :meth:`text` to write and read field text. The grip at the right edge
+    resizes the window, matching a classic Tk status bar composition.
+    """
+
+    def __init__(self, master=None, cnf: Optional[dict] = None, **kw):
+        BaseWidget.__init__(self, master)
+        self.configure(cnf, **kw)
+
+    def _create_wx(self) -> None:
+        parent = self._parent_content_window()
+        self._wx = wx.StatusBar(parent, style=wx.STB_SIZEGRIP)
+
+    def fields(self, count: Optional[int] = None):
+        if count is None:
+            return self._wx.GetFieldsCount()
+        count = int(count)
+        if count < 1:
+            raise TclError("a status bar needs at least one field")
+        self._wx.SetFieldsCount(count)
+        return None
+
+    def set(self, text: str, index: int = 0) -> None:
+        self._wx.SetStatusText(str(text), int(index))
+
+    def text(self, index: int = 0) -> str:
+        return self._wx.GetStatusText(int(index))
+
+    def widths(self, spec) -> None:
+        widths = [int(value) for value in spec]
+        self._wx.SetStatusWidths(widths)
+
+
 Panedwindow = PanedWindow
 
 
