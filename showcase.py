@@ -457,7 +457,8 @@ class Showcase:
         family_box.pack(side="left", padx=12)
 
         def pick_family(event=None) -> None:
-            sample.configure(family=family_box.get())
+            font_state["family"] = family_box.get()
+            apply_font()
             self.log(f"font family -> {family_box.get()}")
 
         family_box.bind("<<ComboboxSelected>>", pick_family)

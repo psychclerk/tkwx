@@ -1804,7 +1804,7 @@ class Scale(BaseWidget):
     def _on_slide(self, event) -> None:
         command = self._options.get("command")
         if command is not None:
-            command()
+            command(self._wx.GetValue())
         event.Skip()
 
     def get(self):
@@ -1817,7 +1817,7 @@ class Scale(BaseWidget):
             var.set(int(value))
         command = self._options.get("command")
         if command is not None:
-            command()
+            command(int(value))
 
     def _set_from(self, value) -> None:
         self._options["from"] = int(value)
